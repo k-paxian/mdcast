@@ -539,3 +539,6 @@ mdcast and any conformant implementation in-house or commercially; no lock-in, n
 
 *mdcast is a concept and specification. Build it, fork it, render your instructions with it — the
 source of truth is the markdown you write once.*
+
+Copyright 2026 Alexander Mazuruk. Licensed under the Apache License, Version 2.0 —
+see [LICENSE](LICENSE).
