@@ -81,6 +81,40 @@ flowchart LR
 12. **No lock-in by construction.** The artifact *is a spec*. Anyone can implement it in-house. No
     runtime, no service, no vendor to adopt or escape.
 
+### Prior art — grounding the concept
+
+mdcast does not invent the premise that *agent instructions are distributable artifacts*. It builds
+on a landscape that has converged on it:
+
+- **APM (Microsoft's Agent Package Manager)** is the closest prior art: a dependency manager for the
+  agent supply chain. It declares agent primitives once (instructions, skills, hooks, MCP servers)
+  and `apm install` writes each into every target harness's native format, with a lockfile (commit +
+  per-file SHA-256), `apm audit` drift detection, and org policy. **mdcast shares APM's premises** —
+  artifacts as versioned dependencies, harness-agnostic source, drift detection, lockfile integrity —
+  **and extends where APM stops.** APM does single-stage *format conversion* and explicitly declines
+  intra-file front-matter transformation (apm#581); it pins git refs, not semver; its source is a
+  bespoke `.apm/` format aimed at agent harnesses only. mdcast adds **two-stage contextual rendering**
+  (structure at build, context at consumption), **plain-markdown canonical content** (valid and
+  auditable anywhere), a **dual audience** (agents *and* humans), **registry-based semver with
+  lockstep** across ecosystems, and **harnesses-as-data**. The two are complementary: APM governs
+  *what gets installed*; mdcast governs *how instructions are authored, rendered, and kept drift-free*.
+
+- **Agent Plugins (agent-plugins.org)** is the vendor-neutral *packaging* standard (v1.0.0; TSC from
+  AWS, Cursor, Microsoft, OpenAI, Vercel) for bundling skills and MCP servers into a portable plugin
+  (`plugin.json` + `skills/` + `mcp.json`). mdcast's portable skills are already Agent-Skills-shaped,
+  and a package **optionally emits an Agent Plugins envelope** (§5.4) so conforming clients install
+  the portable core directly. Agent Plugins standardizes the *box*; mdcast standardizes the *content
+  pipeline* around it. (v1 scopes out hooks, rules, and instructions — mdcast reaches those via
+  harness render.)
+
+- **Agent Skills (agentskills.io)** is the open format for `SKILL.md` and its directory layout
+  (`scripts/`, `references/`, `assets/`). mdcast's canonical skills conform to it; catalog tags live
+  as package-level metadata (§5.4), never in SKILL.md front matter, so skill files stay conformant.
+
+The common floor: **instructions and skills are software — version them, render them, detect drift.**
+mdcast's contribution is the *rendering and distribution architecture* that floor implies but that no
+single tool above yet provides end to end.
+
 ---
 
 ## 4. Core concepts
