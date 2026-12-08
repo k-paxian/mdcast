@@ -80,6 +80,15 @@ flowchart LR
     through); the validation gate fails closed. Holes are loud in review, gentle in use.
 12. **No lock-in by construction.** The artifact *is a spec*. Anyone can implement it in-house. No
     runtime, no service, no vendor to adopt or escape.
+13. **Coupled to the code, not snapshotted into an artifact.** mdcast treats instructions as *source*,
+    not a published artifact: markdown lives in the versioned flow — git, PR, review — like the code,
+    and is *composed* from reusable fragments (mix and match via includes/EJS), so one fragment feeds an
+    agent harness, a human doc, and another instruction set. Repo-specific instructions live *in* the
+    repo they describe; shared ones couple through the canonical package; the rendered output is a
+    *derived* artifact a re-render diff keeps honest. A specialized registry artifact — an APM package,
+    an Artifactory Agent Packages/Skills entry — does the opposite: a separately versioned object whose
+    lifecycle is *independent* of the code's. The code moves on; the artifact does not follow. That
+    drift is structural, not incidental.
 
 ### Prior art — grounding the concept
 
