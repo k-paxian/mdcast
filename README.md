@@ -532,8 +532,8 @@ produce the same output.
 
 ## 10. License
 
-MIT. *(Draft note: swap for Apache-2.0 or CC-BY-4.0 if a patent grant or documentation-specific
-license is preferred.)*
+[Apache-2.0](LICENSE) — permissive, with an explicit patent grant. Implement, modify, and distribute
+mdcast and any conformant implementation in-house or commercially; no lock-in, no copyleft.
 
 ---
 
