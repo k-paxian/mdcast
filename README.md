@@ -345,6 +345,81 @@ repo, a Rust CLI renderer (`mdpress`), an NX plugin for monorepo consumption, an
 a self-hosted package registry — is **one possible reference implementation**, not part of the spec.
 The spec mandates no language, no tool, no registry, and no repo layout.
 
+### 6.6 Reference implementation examples (JS and Rust)
+
+The normative core is implementation-agnostic; the **ecosystem-specific plumbing** — manifest
+spelling, envelope discovery, render invocation, distribution — looks like this in two ecosystems.
+**These are examples, not requirements.** Any stack honoring §5 may differ.
+
+Common to both: the **output** is governed by the harness definition (§5.5), not the ecosystem —
+same attribution markers (§5.6), same traceability README, same harness layout. Only the plumbing
+differs, and the engine (`mdpress`) is the same binary in both.
+
+#### JS — NX.dev monorepo
+
+The reference JS implementation is an **NX.dev** monorepo. NX supplies natively what mdcast needs:
+a **project graph** (discovery), **project tags** (identity-based targeting), and **release groups**
+(lockstep versioning).
+
+| Concern | Example |
+|---|---|
+| Package | `@acme/ai-instructions` on an npm registry — public (npmjs) or self-hosted (Forgejo, JFrog, Verdaccio) |
+| Harness declaration | `nx.json` — options for the **NX plugin exposed from the envelope package** (the "known place" of §5.5) |
+| Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
+| Envelope (discovery) | walk the **NX project graph** + `node_modules/**/ai.json`; installed instruction packages bundle their own `ai.json` |
+| Render invocation | `nx sync:instructions` — a target the plugin adds; or `npx mdpress render --harness dsh` directly |
+| Distribution | publish to the npm registry; consumers `npm install`; **lockstep via an NX release group** |
+
+`nx.json` — harness declaration + plugin options (illustrative):
+
+```json
+{
+  "plugins": ["@acme/mdcast-nx"],
+  "mdcast": {
+    "version": "0.1",
+    "harness": "dsh",
+    "localRoots": ["docs/local-skills"],
+    "context": { "repo": "edens-garden" }
+  }
+}
+```
+
+Project tags drive targeting — instructions scoped to `scope:infra` reach only matching projects:
+
+```json
+{ "name": "infra", "tags": ["scope:infra", "type:lib"] }
+```
+
+Each published instruction package may bundle an `ai.json` carrying catalog tags and pointers (§5.4);
+the envelope finds it by walking the project graph and `node_modules` — never the engine.
+
+#### Rust — cargo / workspaces
+
+| Concern | Example |
+|---|---|
+| Package | `acme-instructions` crate on crates.io or a private registry (e.g. a Forgejo cargo registry, sparse index) |
+| Manifest spelling | `ai.toml` (TOML is Rust-native) at the workspace root or per-crate |
+| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `ai.toml` |
+| Render invocation | `mdpress render --harness dsh` (installed via `cargo install`), a `cargo-mdpress` subcommand, or an xtask (`cargo xtask sync-instructions`) |
+| Distribution | publish to crates.io / a private registry; consumers fetch via cargo; render is explicit, **not** a `build.rs` |
+| Targeting | by crate name / path (Rust has no tag system); `ai.toml` targets crates |
+
+```toml
+version = "0.1"
+harness = "dsh"
+
+[target]
+paths = ["crates/infra"]
+
+[context]
+repo = "edens-garden"
+```
+
+The **manifest schema version** lives in the manifest — the `mdcast` block in `nx.json` or a bundled
+`ai.json` / `ai.toml`. The **content-package version** is carried separately by the distribution
+(lockstep across ecosystems, per §8). The engine reads the manifest and the markdown; the envelope —
+not the engine — did the walking to find them (§6.3).
+
 ---
 
 ## 7. Non-goals
