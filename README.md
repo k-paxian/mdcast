@@ -86,20 +86,33 @@ flowchart LR
 mdcast does not invent the premise that *agent instructions are distributable artifacts*. It builds
 on a landscape that has converged on it:
 
-- **APM (Microsoft's Agent Package Manager)** is the closest prior art: a dependency manager for the
+- **[APM](https://github.com/microsoft/apm) (Microsoft's Agent Package Manager)** is the closest prior art: a dependency manager for the
   agent supply chain. It declares agent primitives once (instructions, skills, hooks, MCP servers)
   and `apm install` writes each into every target harness's native format, with a lockfile (commit +
   per-file SHA-256), `apm audit` drift detection, and org policy. **mdcast shares APM's premises** —
   artifacts as versioned dependencies, harness-agnostic source, drift detection, lockfile integrity —
   **and extends where APM stops.** APM does single-stage *format conversion* and explicitly declines
-  intra-file front-matter transformation (apm#581); it pins git refs, not semver; its source is a
+  intra-file front-matter transformation ([apm#581](https://github.com/microsoft/apm/issues/581)); it pins git refs, not semver; its source is a
   bespoke `.apm/` format aimed at agent harnesses only. mdcast adds **two-stage contextual rendering**
   (structure at build, context at consumption), **plain-markdown canonical content** (valid and
   auditable anywhere), a **dual audience** (agents *and* humans), **registry-based semver with
   lockstep** across ecosystems, and **harnesses-as-data**. The two are complementary: APM governs
   *what gets installed*; mdcast governs *how instructions are authored, rendered, and kept drift-free*.
 
-- **Agent Plugins (agent-plugins.org)** is the vendor-neutral *packaging* standard (v1.0.0; TSC from
+- **[JFrog Artifactory](https://jfrog.com/artifactory/)** made the category concrete for the
+  enterprise: it introduced **dedicated package types for agent artifacts** —
+  [Agent Packages](https://docs.jfrog.com/artifactory/docs/agent-packages-repositories) (skills,
+  plugins, prompts, hooks, MCP servers, instructions, agents, on the APM protocol),
+  [Skills](https://docs.jfrog.com/artifactory/docs/skills-repositories) (ClawHub-compatible,
+  `SKILL.md`), and Agent Plugins repositories — governed through the
+  [AI Catalog](https://docs.jfrog.com/ai-ml/docs/jfrog-ai-catalog-overview). These went **GA on
+  Artifactory 7.177.x (Nov 2026)**, so agent assets are managed *alongside Docker images and npm
+  packages, with the same permissions and audit trail*. This independently validates mdcast's premise —
+  agent artifacts are first-class, versioned, governed supply-chain artifacts — and mdcast's
+  registry-based distribution rides the same wave: an Agent-Skills-conformant skill or an Agent Plugins
+  envelope can be published to these enterprise repository types.
+
+- **[Agent Plugins](https://agent-plugins.org/)** is the vendor-neutral *packaging* standard (v1.0.0; TSC from
   AWS, Cursor, Microsoft, OpenAI, Vercel) for bundling skills and MCP servers into a portable plugin
   (`plugin.json` + `skills/` + `mcp.json`). mdcast's portable skills are already Agent-Skills-shaped,
   and a package **optionally emits an Agent Plugins envelope** (§5.4) so conforming clients install
@@ -107,13 +120,14 @@ on a landscape that has converged on it:
   pipeline* around it. (v1 scopes out hooks, rules, and instructions — mdcast reaches those via
   harness render.)
 
-- **Agent Skills (agentskills.io)** is the open format for `SKILL.md` and its directory layout
+- **[Agent Skills](https://agentskills.io/)** is the open format for `SKILL.md` and its directory layout
   (`scripts/`, `references/`, `assets/`). mdcast's canonical skills conform to it; catalog tags live
   as package-level metadata (§5.4), never in SKILL.md front matter, so skill files stay conformant.
 
 The common floor: **instructions and skills are software — version them, render them, detect drift.**
-mdcast's contribution is the *rendering and distribution architecture* that floor implies but that no
-single tool above yet provides end to end.
+APM, JFrog, Agent Plugins, and Agent Skills each establish a piece of that floor. mdcast's contribution
+is the *rendering and distribution architecture* the floor implies but that no single tool above yet
+provides end to end.
 
 ---
 
@@ -391,13 +405,13 @@ differs, and the engine (`mdpress`) is the same binary in both.
 
 #### JS — NX.dev monorepo
 
-The reference JS implementation is an **NX.dev** monorepo. NX supplies natively what mdcast needs:
+The reference JS implementation is an **[NX.dev](https://nx.dev/)** monorepo. NX supplies natively what mdcast needs:
 a **project graph** (discovery), **project tags** (identity-based targeting), and **release groups**
 (lockstep versioning).
 
 | Concern | Example |
 |---|---|
-| Package | `@acme/ai-instructions` on an npm registry — public (npmjs) or self-hosted (Forgejo, JFrog, Verdaccio) |
+| Package | `@acme/ai-instructions` on an [npm](https://www.npmjs.com/) registry — public, or self-hosted ([Forgejo](https://forgejo.org/), [JFrog](https://jfrog.com/artifactory/), [Verdaccio](https://verdaccio.org/)) |
 | Harness declaration | `nx.json` — options for the **NX plugin exposed from the envelope package** (the "known place" of §5.5) |
 | Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
 | Envelope (discovery) | walk the **NX project graph** + `node_modules/**/ai.json`; installed instruction packages bundle their own `ai.json` |
@@ -431,7 +445,7 @@ the envelope finds it by walking the project graph and `node_modules` — never 
 
 | Concern | Example |
 |---|---|
-| Package | `acme-instructions` crate on crates.io or a private registry (e.g. a Forgejo cargo registry, sparse index) |
+| Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
 | Manifest spelling | `ai.toml` (TOML is Rust-native) at the workspace root or per-crate |
 | Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `ai.toml` |
 | Render invocation | `mdpress render --harness dsh` (installed via `cargo install`), a `cargo-mdpress` subcommand, or an xtask (`cargo xtask sync-instructions`) |
