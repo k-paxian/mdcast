@@ -432,11 +432,10 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 ```json
 {
   "plugins": ["@acme/mdcast-nx"],
-  "mdcast": {
-    "version": "0.1",
-    "harness": "dsh",
-    "localRoots": ["docs/local-skills"],
-    "context": { "repo": "edens-garden" }
+  "pluginsConfig": {
+    "@acme/mdcast-nx": {
+      "harnesses": ["claude-code", "dsh"]
+    }
   }
 }
 ```
@@ -469,7 +468,7 @@ harness = "dsh"
 paths = ["crates/infra"]
 
 [context]
-repo = "edens-garden"
+repo = "acme-org"
 ```
 
 The **manifest schema version** lives in the manifest — the `mdcast` block in `nx.json` or a bundled
