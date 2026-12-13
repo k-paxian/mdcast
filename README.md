@@ -337,10 +337,13 @@ to plain headings when folded into a root file are a known failure mode of forma
   back to the rendered destination, with the engine version. A rendered tree **MUST** be auditable by
   reading it, with no tooling.
 - **Deployed-state attestation.** File-level markers answer "who rendered this piece" at the
-  destination; forensics needs the answer from the node itself. Every render or deploy target
-  **MUST** be able to state, from the node: the content-package version and its checksum, the engine
-  version, the render checksum, the destination commit, and the attestation time — machine-readable
-  and committed beside the rendered layer. Published content versions **MUST** be mappable to a
+  destination; forensics needs the answer from the node itself. Every render target **MUST** emit a
+  machine-readable attestation committed beside the rendered layer: content-package version and its
+  checksum, engine version, render checksum, and the render time. Every deploy target **MUST** state,
+  from the node: those fields plus the destination commit and the deploy time — the record a node
+  under investigation answers from without the repo. (The render cannot state its own carrying
+  commit — the commit that carries the attestation does not exist yet at render time — which is why
+  the commit lives in the deploy record.) Published content versions **MUST** be mappable to a
   canonical commit (a tag on the canonical repository), so a version string found on a node resolves
   to reviewed source. The attestation stops at the instruction layer the node was given: session and
   runtime behavior are the harness's record, not mdcast's.
@@ -351,7 +354,8 @@ to plain headings when folded into a root file are a known failure mode of forma
   render or a hand-edit inside a managed region **MUST** fail it.
 - Rendered output **MUST** carry provenance (content-package and engine versions), so the same check
   surfaces engine drift: a version bump that changes output **MUST** be re-rendered, not patched by
-  hand.
+  hand. The attestation's render time is excluded from that comparison — a fresh
+  render re-attests; a new timestamp is not drift.
 
 ### 5.8 Trust model
 
