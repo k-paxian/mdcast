@@ -150,7 +150,7 @@ provides end to end.
 | **Fragment** | One unit of canonical markdown (an instruction, a skill, a hook, a guide section). Fragments are reusable across render targets. |
 | **Directive** | A markup instruction to the renderer: an *include*, a *slot*, or an *EJS* expression. |
 | **Render stage** | One pass of mdcast rendering. There are two: **stage 1** (package build) and **stage 2** (consumer render). |
-| **Envelope** | The ecosystem-native wrapper around packaging and delivery — an npm package for JS, a crate for Rust, etc. The envelope is the truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
+| **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for JS, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the AI manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
 | **Manifest** | The destination-side index (the *AI manifest*) declaring which harness applies, what is targeted, and what is local. |
 | **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. |
 | **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. |
