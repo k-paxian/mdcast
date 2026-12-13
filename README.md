@@ -294,6 +294,11 @@ concern** — see §6.3.
   the engine.
 - A destination repo **MUST** declare the harness it needs, in a known place. The renderer **MUST**
   emit **only** what the declared harness needs.
+- The known place is **one root config per repo**, in the ecosystem's own declaration surface — e.g.
+  a repo-root config file, or the envelope plugin's options block in the workspace tool's config. A
+  repo declaring **two** surfaces at once **MUST** fail closed. CLI flags **MAY** override the file
+  (`--harness` wins) or augment its context (`--set` entries land after the file's context,
+  nearest-wins).
 - Adding a harness **MUST** be a metadata definition, not engine code.
 
 ```mermaid
@@ -338,6 +343,8 @@ to plain headings when folded into a root file are a known failure mode of forma
   values (rejecting control characters and hidden Unicode).
 - **Committed rendered output is itself a security property**: everything that lands in agent context
   passes git review before it can run.
+- **Shipped engine binaries are verified.** An envelope that bundles the engine **MUST** carry
+  checksums (e.g. `SHA256SUMS`); the consumer **MUST** verify them before every render.
 - Engine binaries **SHOULD** ship with checksum-pinned artifacts.
 
 ---
@@ -374,7 +381,7 @@ flowchart LR
 
 Manifest enumeration is an **ecosystem concern** — a single concern, owned by the envelope. A
 per-ecosystem *envelope* enumerates projects — in the repo and in package trees — and hands the
-discovered AI manifest set to the engine, which never walks trees itself:
+discovered AI manifest set to the engine, which never walks package trees itself:
 
 - **JS**: walk `node_modules` **and** workspace projects, adapting to the workspace tool in use
   (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces, or a
@@ -415,7 +422,11 @@ spelling, envelope discovery, render invocation, distribution — looks like thi
 
 Common to both: the **output** is governed by the harness definition (§5.5), not the ecosystem —
 same attribution markers (§5.6), same traceability README, same harness layout. Only the plumbing
-differs, and the engine (`mdpress`) is the same binary in both.
+differs, and the engine (`mdpress`) is the same binary in both. Both envelopes auto-detect their
+mode — **consumer** (render from the installed package's shipped content) vs **dogfood** (build the
+package from source with the bundled engine, then render) — and carry the drift gate as `sync
+--check`: re-render, diff against committed output, never write. `--explain` reports unresolved
+directives with stage and context attribution.
 
 #### JS — NX.dev monorepo
 
@@ -429,19 +440,20 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 | Harness declaration | `nx.json` — options for the **NX plugin exposed from the envelope package** (the "known place" of §5.5) |
 | Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
 | Envelope (discovery) | walk the **NX project graph** + `node_modules/**/ai.json`; installed instruction packages bundle their own `ai.json` |
-| Render invocation | `nx sync:instructions` — a target the plugin adds; or `npx mdpress render --harness dsh` directly |
+| Render invocation | `nx sync` — the plugin registers a **global sync generator**; or `mdpress sync` directly |
 | Distribution | publish to the npm registry; consumers `npm install`; **lockstep via an NX release group** |
 
 `nx.json` — harness declaration + plugin options (illustrative):
 
 ```json
 {
-  "plugins": ["@acme/mdcast-nx"],
-  "pluginsConfig": {
-    "@acme/mdcast-nx": {
-      "harnesses": ["claude-code", "dsh"]
+  "plugins": [
+    {
+      "plugin": "@acme/mdcast-nx",
+      "options": { "harness": "dsh", "context": { "repo.name": "acme" } }
     }
-  }
+  ],
+  "sync": { "globalGenerators": ["@acme/mdcast-nx:render"], "applyChanges": true }
 }
 ```
 
@@ -459,25 +471,23 @@ the envelope finds it by walking the project graph and `node_modules` — never 
 | Concern | Example |
 |---|---|
 | Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
-| Manifest spelling | `ai.toml` (TOML is Rust-native) at the workspace root or per-crate |
-| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `ai.toml` |
-| Render invocation | `mdpress render --harness dsh` (installed via `cargo install`), a `cargo-mdpress` subcommand, or an xtask (`cargo xtask sync-instructions`) |
+| Harness declaration | `mdcast.toml` at the repo root — the Rust workspace's root config |
+| Manifest spelling | the ecosystem-agnostic AI manifest — `ai.json` (`.instructions.yml` for script-driven repos); the same spelling as JS |
+| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `ai.json` |
+| Render invocation | `cargo mdcast sync` — the `mdcast` envelope crate ships a `cargo-mdcast` subcommand (the plain binary spelling `mdcast sync` behaves identically); `--check` is the drift gate |
 | Distribution | publish to crates.io / a private registry; consumers fetch via cargo; render is explicit, **not** a `build.rs` |
-| Targeting | by crate name / path (Rust has no tag system); `ai.toml` targets crates |
+| Targeting | by crate name / path (Rust has no tag system); `ai.json` targets crates |
 
 ```toml
-version = "0.1"
+# mdcast.toml — the Rust workspace's root config: the harness declaration
 harness = "dsh"
 
-[target]
-paths = ["crates/infra"]
-
 [context]
-repo = "acme-org"
+"repo.name" = "acme-org"
 ```
 
 The **manifest schema version** lives in the manifest — the `mdcast` block in `nx.json` or a bundled
-`ai.json` / `ai.toml`. The **content-package version** is carried separately by the distribution
+`ai.json`. The **content-package version** is carried separately by the distribution
 (lockstep across ecosystems, per §8). The engine reads the manifest and the markdown; the envelope —
 not the engine — did the walking to find them (§6.3).
 
