@@ -258,8 +258,8 @@ applies and what is local*.
 - The manifest **MUST** have one canonical shape with ecosystem-native spellings (e.g. a YAML file
   for script-driven repos, a JSON file for JS ecosystems). An implementation **MAY** expose the
   manifest shape as a typed schema for a given ecosystem.
-- The manifest **MUST** declare: the **harness(es)** in use, **instruction targeting**, **local
-  instruction roots**, and **context additions**.
+- The manifest **MUST** declare: the **harness(es)** in use, **instruction targeting**, and
+  **context additions**.
 - The manifest **MUST** carry a **schema version**.
 - The validation gate **MUST** check that every manifest **pointer resolves**; a stale entry (e.g. a
   renamed skill) **MUST** fail the gate, not pass through silently.
@@ -365,16 +365,16 @@ flowchart LR
   bindings survive project moves across folders.
 - **Managed / local separation.** The render writes the shared portion; local additions live beside it
   and are never overwritten. Nearest-wins precedence.
-- **Engine / envelope boundary.** The engine knows *manifests and markdown*; discovery — the repo's
-  own instruction roots as well as package trees — is ecosystem knowledge and lives in an
+- **Engine / envelope boundary.** The engine knows *manifests and markdown*; discovery — finding AI
+  manifests, in the repo and in package trees — is ecosystem knowledge and lives in an
   **envelope**, never in the engine.
 - **Two-stage knowability.** Structure at build time; context at consumption time.
 
 ### 6.3 Ecosystem envelopes (example)
 
 Manifest enumeration is an **ecosystem concern** — a single concern, owned by the envelope. A
-per-ecosystem *envelope* walks the repo's own instruction roots and its package layout, and hands
-the discovered manifest set to the engine, which never walks trees itself:
+per-ecosystem *envelope* enumerates projects — in the repo and in package trees — and hands the
+discovered AI manifest set to the engine, which never walks trees itself:
 
 - **JS**: walk `node_modules` **and** workspace projects, adapting to the workspace tool in use
   (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces, or a
@@ -384,13 +384,13 @@ the discovered manifest set to the engine, which never walks trees itself:
 ```mermaid
 flowchart LR
     subgraph ENV["envelope · ecosystem-specific"]
-        WALK["enumerate roots — repo instruction roots · node_modules · cargo · workspace tool"] --> SET["discovered manifest set"]
+        WALK["enumerate projects — repo · node_modules · cargo · workspace tool"] --> SET["discovered AI manifest set"]
     end
     SET --> ENG["engine · ecosystem-agnostic — manifests + markdown only"]
 ```
 
-The repo's own instruction roots are just another root the envelope enumerates — there is no
-engine-side discovery.
+The AI manifest is the only touchpoint: the envelope enumerates projects and discovers manifests;
+there is no engine-side discovery.
 
 ### 6.4 Anti-patterns
 
