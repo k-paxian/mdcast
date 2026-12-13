@@ -365,14 +365,16 @@ flowchart LR
   bindings survive project moves across folders.
 - **Managed / local separation.** The render writes the shared portion; local additions live beside it
   and are never overwritten. Nearest-wins precedence.
-- **Engine / envelope boundary.** The engine knows *manifests and markdown*; ecosystem knowledge
-  (package layout, workspace traversal) lives in an **envelope**, never in the engine.
+- **Engine / envelope boundary.** The engine knows *manifests and markdown*; discovery — the repo's
+  own instruction roots as well as package trees — is ecosystem knowledge and lives in an
+  **envelope**, never in the engine.
 - **Two-stage knowability.** Structure at build time; context at consumption time.
 
 ### 6.3 Ecosystem envelopes (example)
 
-Manifest enumeration is an **ecosystem concern**. An *envelope* per ecosystem walks its own package
-layout and hands the discovered manifest set to the engine, which never walks package trees itself:
+Manifest enumeration is an **ecosystem concern** — a single concern, owned by the envelope. A
+per-ecosystem *envelope* walks the repo's own instruction roots and its package layout, and hands
+the discovered manifest set to the engine, which never walks trees itself:
 
 - **JS**: walk `node_modules` **and** workspace projects, adapting to the workspace tool in use
   (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces, or a
@@ -382,20 +384,20 @@ layout and hands the discovered manifest set to the engine, which never walks pa
 ```mermaid
 flowchart LR
     subgraph ENV["envelope · ecosystem-specific"]
-        WALK["walk package trees — node_modules · cargo · workspace tool"] --> SET["discovered manifest set"]
+        WALK["enumerate roots — repo instruction roots · node_modules · cargo · workspace tool"] --> SET["discovered manifest set"]
     end
     SET --> ENG["engine · ecosystem-agnostic — manifests + markdown only"]
 ```
 
-In-repo discovery (the repo's own instruction roots) is the engine's; package-tree discovery is the
-envelope's.
+The repo's own instruction roots are just another root the envelope enumerates — there is no
+engine-side discovery.
 
 ### 6.4 Anti-patterns
 
 - **Visible template delimiters** in canonical content — they leak into raw and rendered views.
 - **Per-harness forks** of the canonical text — drift by construction.
 - **Copy-paste** of the shared layer into each repo — no versioning, no drift detection.
-- **Engine-walks-package-trees** — leaks ecosystem knowledge into the engine.
+- **Engine-walks-trees** — in-repo or package; leaks discovery into the engine.
 - **Folding scoped rules into root files** without their condition — silent over-application.
 
 ### 6.5 A reference implementation
