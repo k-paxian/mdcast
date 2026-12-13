@@ -151,7 +151,7 @@ provides end to end.
 | **Directive** | A markup instruction to the renderer: an *include*, a *slot*, or an *EJS* expression. |
 | **Render stage** | One pass of mdcast rendering. There are two: **stage 1** (package build) and **stage 2** (consumer render). |
 | **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for JS, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
-| **Manifest** | The manifest/configuration state: one canonical file per package and per repo (the *mdcast manifest*, JSON — `mdcast.json`). One file, no alternative spellings: it declares which harness applies, what is targeted, what is local, and the content pointers. |
+| **Manifest** | The manifest/configuration state: one canonical file per package and per repo (the *mdcast manifest*), named after the concept — `mdcast.json` / `mdcast.yaml` / `mdcast.toml`; the extension is free, the schema is not. It declares which harness applies, what is targeted, what is local, and the content pointers. |
 | **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. |
 | **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. |
 | **Render** | The act of producing destination output from canonical content + context, for a declared harness. |
@@ -255,10 +255,11 @@ Discovery at stage 2 is driven by a **cross-technological manifest** — the des
 counterpart to the canonical package. The package says *what* is shared; the manifest says *where it
 applies and what is local*.
 
-- The manifest **MUST** have **one canonical shape and one canonical file** — JSON, `mdcast.json` — at
-  the package and at the repo root. There are **no ecosystem-specific spellings or aliases**; every
-  ecosystem reads the same file. An implementation **MAY** expose the manifest shape as a typed
-  schema.
+- The manifest **MUST** have **one solid schema** — one canonical shape, published and versioned —
+  and **one file per package and per repo**, named after the concept: `mdcast.json` / `mdcast.yaml`
+  / `mdcast.toml`. The extension is the ecosystem's choice; the schema is not. An ecosystem
+  **MUST NOT** invent a different name or shape; implementations MAY derive typed bindings from the
+  published schema.
 - The manifest **MUST** declare: the **harness(es)** in use, **instruction targeting**, and
   **context additions**.
 - The manifest **MUST** carry a **schema version**.
@@ -475,7 +476,7 @@ the envelope finds it by walking the project graph and `node_modules` — never 
 |---|---|
 | Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
 | Harness declaration | the root `mdcast.json` — the canonical manifest, the same file as JS (the "known place" of §5.5) |
-| Manifest | the canonical `mdcast.json` — the same file in every ecosystem; no TOML, no aliases |
+| Manifest | the canonical `mdcast.*` file — extension free (`mdcast.json` / `mdcast.yaml` / `mdcast.toml`), one schema binds all |
 | Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `mdcast.json` |
 | Render invocation | `cargo mdcast sync` — the `mdcast` envelope crate ships a `cargo-mdcast` subcommand (the plain binary spelling `mdcast sync` behaves identically); `--check` is the drift gate |
 | Distribution | publish to crates.io / a private registry; consumers fetch via cargo; render is explicit, **not** a `build.rs` |
@@ -491,7 +492,7 @@ the envelope finds it by walking the project graph and `node_modules` — never 
 ```
 
 The **manifest schema version** lives in the manifest — the `version` field of the canonical
-`mdcast.json`, at the package or the repo root. The **content-package version** is carried separately by the distribution
+`mdcast.*` file, at the package or the repo root. The **content-package version** is carried separately by the distribution
 (lockstep across ecosystems, per §8). The engine reads the manifest and the markdown; the envelope —
 not the engine — did the walking to find them (§6.3).
 
