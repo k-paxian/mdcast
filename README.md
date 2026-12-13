@@ -1,3 +1,5 @@
+![mdcast — Write once. Reach everyone.](assets/banner.png)
+
 # mdcast
 
 > **mdcast** — the markdown instruction distribution architecture:
