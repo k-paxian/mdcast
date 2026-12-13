@@ -150,8 +150,8 @@ provides end to end.
 | **Fragment** | One unit of canonical markdown (an instruction, a skill, a hook, a guide section). Fragments are reusable across render targets. |
 | **Directive** | A markup instruction to the renderer: an *include*, a *slot*, or an *EJS* expression. |
 | **Render stage** | One pass of mdcast rendering. There are two: **stage 1** (package build) and **stage 2** (consumer render). |
-| **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for JS, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the AI manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
-| **Manifest** | The manifest/configuration state: one canonical file per package and per repo (the *AI manifest*, JSON — `ai.json`). One file, no alternative spellings: it declares which harness applies, what is targeted, what is local, and the content pointers. |
+| **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for JS, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
+| **Manifest** | The manifest/configuration state: one canonical file per package and per repo (the *mdcast manifest*, JSON — `mdcast.json`). One file, no alternative spellings: it declares which harness applies, what is targeted, what is local, and the content pointers. |
 | **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. |
 | **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. |
 | **Render** | The act of producing destination output from canonical content + context, for a declared harness. |
@@ -249,13 +249,13 @@ Because pass-through can hide holes, **detection is separated from rendering**:
 Rendering **MUST** be deterministic: the same content and the same context yield the same output at
 each stage. This is what makes the consumer render step **idempotent**.
 
-### 5.4 The AI manifest
+### 5.4 The manifest
 
-Discovery at stage 2 is driven by a **cross-technological AI manifest** — the destination-side
+Discovery at stage 2 is driven by a **cross-technological manifest** — the destination-side
 counterpart to the canonical package. The package says *what* is shared; the manifest says *where it
 applies and what is local*.
 
-- The manifest **MUST** have **one canonical shape and one canonical file** — JSON, `ai.json` — at
+- The manifest **MUST** have **one canonical shape and one canonical file** — JSON, `mdcast.json` — at
   the package and at the repo root. There are **no ecosystem-specific spellings or aliases**; every
   ecosystem reads the same file. An implementation **MAY** expose the manifest shape as a typed
   schema.
@@ -381,7 +381,7 @@ flowchart LR
 
 Manifest enumeration is an **ecosystem concern** — a single concern, owned by the envelope. A
 per-ecosystem *envelope* enumerates projects — in the repo and in package trees — and hands the
-discovered AI manifest set to the engine, which never walks package trees itself:
+discovered manifest set to the engine, which never walks package trees itself:
 
 - **JS**: walk `node_modules` **and** workspace projects, adapting to the workspace tool in use
   (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces, or a
@@ -391,12 +391,12 @@ discovered AI manifest set to the engine, which never walks package trees itself
 ```mermaid
 flowchart LR
     subgraph ENV["envelope · ecosystem-specific"]
-        WALK["enumerate projects — repo · node_modules · cargo · workspace tool"] --> SET["discovered AI manifest set"]
+        WALK["enumerate projects — repo · node_modules · cargo · workspace tool"] --> SET["discovered manifest set"]
     end
     SET --> ENG["engine · ecosystem-agnostic — manifests + markdown only"]
 ```
 
-The AI manifest is the only touchpoint: the envelope enumerates projects and discovers manifests;
+The manifest is the only touchpoint: the envelope enumerates projects and discovers manifests;
 there is no engine-side discovery.
 
 ### 6.4 Anti-patterns
@@ -437,13 +437,13 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 | Concern | Example |
 |---|---|
 | Package | `@acme/ai-instructions` on an [npm](https://www.npmjs.com/) registry — public, or self-hosted ([Forgejo](https://forgejo.org/), [JFrog](https://jfrog.com/artifactory/), [Verdaccio](https://verdaccio.org/)) |
-| Harness declaration | the root `ai.json` — the canonical manifest (the "known place" of §5.5); `nx.json` keeps plugin/generator wiring only |
+| Harness declaration | the root `mdcast.json` — the canonical manifest (the "known place" of §5.5); `nx.json` keeps plugin/generator wiring only |
 | Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
-| Envelope (discovery) | walk the **NX project graph** + `node_modules/**/ai.json`; installed instruction packages bundle their own `ai.json` |
+| Envelope (discovery) | walk the **NX project graph** + `node_modules/**/mdcast.json`; installed instruction packages bundle their own `mdcast.json` |
 | Render invocation | `nx sync` — the plugin registers a **global sync generator**; or `mdpress sync` directly |
 | Distribution | publish to the npm registry; consumers `npm install`; **lockstep via an NX release group** |
 
-`nx.json` — wiring only (illustrative); the harness declaration lives in the root `ai.json`:
+`nx.json` — wiring only (illustrative); the harness declaration lives in the root `mdcast.json`:
 
 ```json
 {
@@ -466,7 +466,7 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 { "name": "infra", "tags": ["scope:infra", "type:lib"] }
 ```
 
-Each published instruction package may bundle an `ai.json` carrying catalog tags and pointers (§5.4);
+Each published instruction package may bundle an `mdcast.json` carrying catalog tags and pointers (§5.4);
 the envelope finds it by walking the project graph and `node_modules` — never the engine.
 
 #### Rust — cargo / workspaces
@@ -474,15 +474,15 @@ the envelope finds it by walking the project graph and `node_modules` — never 
 | Concern | Example |
 |---|---|
 | Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
-| Harness declaration | the root `ai.json` — the canonical manifest, the same file as JS (the "known place" of §5.5) |
-| Manifest | the canonical `ai.json` — the same file in every ecosystem; no TOML, no aliases |
-| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `ai.json` |
+| Harness declaration | the root `mdcast.json` — the canonical manifest, the same file as JS (the "known place" of §5.5) |
+| Manifest | the canonical `mdcast.json` — the same file in every ecosystem; no TOML, no aliases |
+| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `mdcast.json` |
 | Render invocation | `cargo mdcast sync` — the `mdcast` envelope crate ships a `cargo-mdcast` subcommand (the plain binary spelling `mdcast sync` behaves identically); `--check` is the drift gate |
 | Distribution | publish to crates.io / a private registry; consumers fetch via cargo; render is explicit, **not** a `build.rs` |
-| Targeting | by crate name / path (Rust has no tag system); `ai.json` targets crates |
+| Targeting | by crate name / path (Rust has no tag system); `mdcast.json` targets crates |
 
 ```json
-// root ai.json — the canonical manifest: harness declaration + context; the same file as JS
+// root mdcast.json — the canonical manifest: harness declaration + context; the same file as JS
 {
   "version": 1,
   "harness": "dsh",
@@ -491,7 +491,7 @@ the envelope finds it by walking the project graph and `node_modules` — never 
 ```
 
 The **manifest schema version** lives in the manifest — the `version` field of the canonical
-`ai.json`, at the package or the repo root. The **content-package version** is carried separately by the distribution
+`mdcast.json`, at the package or the repo root. The **content-package version** is carried separately by the distribution
 (lockstep across ecosystems, per §8). The engine reads the manifest and the markdown; the envelope —
 not the engine — did the walking to find them (§6.3).
 
@@ -536,7 +536,7 @@ An implementation conforms to mdcast **v0.1.0** if it:
    directives inside code fences literal.
 2. Renders in two separable stages — structure at build, context at consumption (§5.2).
 3. Is fault-tolerant in the renderer and fail-closed at the gate, with an explain mode (§5.3).
-4. Reads a versioned AI manifest with catalog tags and resolving pointers (§5.4).
+4. Reads a versioned manifest with catalog tags and resolving pointers (§5.4).
 5. Treats harnesses as upfront YAML data, emits only the declared harness's output, and preserves
    rule scoping (§5.5).
 6. Emits attribution markers and a per-folder traceability README (§5.6).
