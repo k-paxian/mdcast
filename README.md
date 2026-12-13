@@ -5,7 +5,7 @@
 > **mdcast** — the markdown instruction distribution architecture:
 > write instructions once, render them to any harness and any audience, with zero drift.
 
-**Status: v0.1.0-draft** — a conceptual architecture and specification. Implementation-agnostic:
+**Status: v0.2.0-draft** — a conceptual architecture and specification. Implementation-agnostic:
 this document defines *contracts*, not a tool. Build your own implementation in-house (org or home
 lab), or use a reference one. The spec is deliberately narrow so the idea can keep evolving without
 being held back by implementation detail.
@@ -31,6 +31,10 @@ contradict, agents make mistakes. Yet most teams manage them like prose:
   ones live in many; edits to either vanish or silently diverge.
 - **Two audiences, zero reuse.** The same knowledge is needed by agents *and* by people (docs,
   guides), and it is written twice.
+- **Troubles without traces.** Half the story is code; the other half — the instructions — is
+  managed as sporadic, hand-managed text snapshots. When a deviation or a security breach sits on a
+  node, the whole picture cannot be traced back: which instruction state was in effect there, when
+  it changed, and why the agent deviated.
 
 ## 2. The idea
 
@@ -332,6 +336,14 @@ to plain headings when folded into a root file are a known failure mode of forma
   traceability matrix linking each rendered file to its canonical source (repo, version, path) and
   back to the rendered destination, with the engine version. A rendered tree **MUST** be auditable by
   reading it, with no tooling.
+- **Deployed-state attestation.** File-level markers answer "who rendered this piece" at the
+  destination; forensics needs the answer from the node itself. Every render or deploy target
+  **MUST** be able to state, from the node: the content-package version and its checksum, the engine
+  version, the render checksum, the destination commit, and the attestation time — machine-readable
+  and committed beside the rendered layer. Published content versions **MUST** be mappable to a
+  canonical commit (a tag on the canonical repository), so a version string found on a node resolves
+  to reviewed source. The attestation stops at the instruction layer the node was given: session and
+  runtime behavior are the harness's record, not mdcast's.
 
 ### 5.7 Drift detection
 
@@ -519,7 +531,7 @@ in implementation detail.
 
 ## 8. Versioning and evolution
 
-- **Spec semver.** The spec is versioned (`0.1.0-draft` toward `1.0.0`). Changes to the normative
+- **Spec semver.** The spec is versioned (draft toward `1.0.0`). Changes to the normative
   core (§5) require a version bump; changes to informative sections (§6, §7) are advisory.
 - **Evolution through versions, not pins.** The idea improves by revising the spec, never by
   constraining implementations to one tool's choices.
@@ -533,7 +545,7 @@ in implementation detail.
 
 ## 9. Conformance summary
 
-An implementation conforms to mdcast **v0.1.0** if it:
+An implementation conforms to mdcast **v0.2.0** if it:
 
 1. Treats canonical content as plain markdown with the two directive families (§5.1), keeping
    directives inside code fences literal.
@@ -545,6 +557,9 @@ An implementation conforms to mdcast **v0.1.0** if it:
 6. Emits attribution markers and a per-folder traceability README (§5.6).
 7. Carries a re-render-diff drift check with provenance (§5.7).
 8. Applies the trust model: semi-trusted context sanity-checked, committed output reviewed (§5.8).
+9. States the deployed instruction provenance from the node itself — an attestation committed
+   beside the rendered layer (package version + checksum, engine version, render checksum,
+   destination commit, time), with published versions tag-mappable to canonical commits (§5.6).
 
 Two conformant implementations rendering the same canonical content, harness, and context **MUST**
 produce the same output.
