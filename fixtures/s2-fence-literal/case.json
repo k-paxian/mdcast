@@ -1,0 +1,6 @@
+{
+  "description": "A slot inside a fenced block stays literal even when its key is defined",
+  "stage": "S2",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

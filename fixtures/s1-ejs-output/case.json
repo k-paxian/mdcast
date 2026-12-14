@@ -1,0 +1,7 @@
+{
+  "description": "An EJS output expression is replaced by its value in S1",
+  "stage": "S1",
+  "invariants": ["I1", "I7"],
+  "gate": "pass",
+  "requires": ["ejs"]
+}

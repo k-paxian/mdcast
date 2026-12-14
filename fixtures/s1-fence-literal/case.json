@@ -1,0 +1,6 @@
+{
+  "description": "An include inside a fenced block stays literal while an include outside the fence resolves",
+  "stage": "S1",
+  "invariants": ["I3", "I1"],
+  "gate": "pass"
+}

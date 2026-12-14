@@ -1,0 +1,6 @@
+{
+  "description": "An include outside a fence is replaced by the partial, minus one trailing newline",
+  "stage": "S1",
+  "invariants": ["I1", "I2"],
+  "gate": "pass"
+}

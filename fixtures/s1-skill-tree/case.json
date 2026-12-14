@@ -1,0 +1,9 @@
+{
+  "description": "Skill directory: SKILL.md and references are resolved; assets and scripts are carried byte-for-byte",
+  "stage": "S1",
+  "invariants": [
+    "I5",
+    "I10"
+  ],
+  "gate": "pass"
+}

@@ -1,0 +1,6 @@
+{
+  "description": "A defined slot is replaced by its context value, and a second render changes nothing",
+  "stage": "S2",
+  "invariants": ["I1", "I6"],
+  "gate": "pass"
+}

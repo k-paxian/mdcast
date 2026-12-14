@@ -63,87 +63,20 @@ flowchart LR
 
 ---
 
-## 3. Why mdcast — the differentiators
+## 3. Why mdcast
 
-1. **Zero drift.** Single canonical source; rendered output is attributed and re-render-diffable.
-   Source and artifact cannot silently diverge.
-2. **Zero repetitiveness.** One markdown fragment can be included into AI instructions *and* into
-   human-facing docs. No second copy for the second audience.
-3. **Instructions are code.** They inherit the code-management playbook: semver, lockfiles,
-   registries, validation gates, provenance, audit — not just a shared drive of `.md` files.
-4. **Dual audience.** Agents and humans are two render targets over one source.
-5. **Scalable.** From one repo to an org-wide catalogue; from a home lab to a fleet.
-6. **Zero-effort distribution and propagation.** Change a fragment once; ship it across the
-   boundaries of audiences and ecosystems.
-7. **Provenance and auditability.** Every rendered region says *who rendered it and from which
-   version* — answerable by reading the file, with no tooling.
-8. **Human-readable by construction.** Canonical content is valid markdown everywhere; the source is
-   auditable in any forge with zero tooling.
-9. **Harness-agnostic and future-proof.** Harnesses churn monthly; instructions outlive them. A new
-   harness is a YAML definition, never a migration.
-10. **Local sovereignty.** Shared never stomps local. Managed and local regions are separated;
-    local additions are preserved. Adoption is non-destructive.
-11. **Tolerant renderer, strict gate.** The renderer degrades gracefully (unknown directives pass
-    through); the validation gate fails closed. Holes are loud in review, gentle in use.
-12. **No lock-in by construction.** The artifact *is a spec*. Anyone can implement it in-house. No
-    runtime, no service, no vendor to adopt or escape.
-13. **Coupled to the code, not snapshotted into an artifact.** mdcast treats instructions as *source*,
-    not a published artifact: markdown lives in the versioned flow — git, PR, review — like the code,
-    and is *composed* from reusable fragments (mix and match via includes/EJS), so one fragment feeds an
-    agent harness, a human doc, and another instruction set. Repo-specific instructions live *in* the
-    repo they describe; shared ones couple through the canonical package; the rendered output is a
-    *derived* artifact a re-render diff keeps honest. A specialized registry artifact — an APM package,
-    an Artifactory Agent Packages/Skills entry — does the opposite: a separately versioned object whose
-    lifecycle is *independent* of the code's. The code moves on; the artifact does not follow. That
-    drift is structural, not incidental.
+Five claims define the design. Prior art, and how mdcast differs from it, is in
+[Appendix A](#appendix-a-prior-art-informative).
 
-### Prior art — grounding the concept
-
-mdcast does not invent the premise that *agent instructions are distributable artifacts*. It builds
-on a landscape that has converged on it:
-
-- **[APM](https://github.com/microsoft/apm) (Microsoft's Agent Package Manager)** is the closest prior art: a dependency manager for the
-  agent supply chain. It declares agent primitives once (instructions, skills, hooks, MCP servers)
-  and `apm install` writes each into every target harness's native format, with a lockfile (commit +
-  per-file SHA-256), `apm audit` drift detection, and org policy. **mdcast shares APM's premises** —
-  artifacts as versioned dependencies, harness-agnostic source, drift detection, lockfile integrity —
-  **and extends where APM stops.** APM does single-stage *format conversion* and explicitly declines
-  intra-file front-matter transformation ([apm#581](https://github.com/microsoft/apm/issues/581)); it pins git refs, not semver; its source is a
-  bespoke `.apm/` format aimed at agent harnesses only. mdcast adds **two-stage contextual rendering**
-  (structure at build, context at consumption), **plain-markdown canonical content** (valid and
-  auditable anywhere), a **dual audience** (agents *and* humans), **registry-based semver with
-  lockstep** across ecosystems, and **harnesses-as-data**. The two are complementary: APM governs
-  *what gets installed*; mdcast governs *how instructions are authored, rendered, and kept drift-free*.
-
-- **[JFrog Artifactory](https://jfrog.com/artifactory/)** made the category concrete for the
-  enterprise: it introduced **dedicated package types for agent artifacts** —
-  [Agent Packages](https://docs.jfrog.com/artifactory/docs/agent-packages-repositories) (skills,
-  plugins, prompts, hooks, MCP servers, instructions, agents, on the APM protocol),
-  [Skills](https://docs.jfrog.com/artifactory/docs/skills-repositories) (ClawHub-compatible,
-  `SKILL.md`), and Agent Plugins repositories — governed through the
-  [AI Catalog](https://docs.jfrog.com/ai-ml/docs/jfrog-ai-catalog-overview). These went **GA on
-  Artifactory 7.177.x (Nov 2026)**, so agent assets are managed *alongside Docker images and npm
-  packages, with the same permissions and audit trail*. This independently validates mdcast's premise —
-  agent artifacts are first-class, versioned, governed supply-chain artifacts — and mdcast's
-  registry-based distribution rides the same wave: an Agent-Skills-conformant skill or an Agent Plugins
-  envelope can be published to these enterprise repository types.
-
-- **[Agent Plugins](https://agent-plugins.org/)** is the vendor-neutral *packaging* standard (v1.0.0; TSC from
-  AWS, Cursor, Microsoft, OpenAI, Vercel) for bundling skills and MCP servers into a portable plugin
-  (`plugin.json` + `skills/` + `mcp.json`). mdcast's portable skills are already Agent-Skills-shaped,
-  and a package **optionally emits an Agent Plugins envelope** (§5.4) so conforming clients install
-  the portable core directly. Agent Plugins standardizes the *box*; mdcast standardizes the *content
-  pipeline* around it. (v1 scopes out hooks, rules, and instructions — mdcast reaches those via
-  harness render.)
-
-- **[Agent Skills](https://agentskills.io/)** is the open format for `SKILL.md` and its directory layout
-  (`scripts/`, `references/`, `assets/`). mdcast's canonical skills conform to it; catalog tags live
-  as package-level metadata (§5.4), never in SKILL.md front matter, so skill files stay conformant.
-
-The common floor: **instructions and skills are software — version them, render them, detect drift.**
-APM, JFrog, Agent Plugins, and Agent Skills each establish a piece of that floor. mdcast's contribution
-is the *rendering and distribution architecture* the floor implies but that no single tool above yet
-provides end to end.
+1. **One source, derived outputs.** The canonical markdown is the only file people edit. Every
+   rendered file is derived from it, and a re-render diff shows any divergence (§5.7).
+2. **Harnesses are data.** A new harness is a YAML definition, not a migration (§5.5).
+3. **Context stays out of the source.** Slots keep per-consumer values out of canonical content. Stage 1
+   handles build-time structure, and stage 2 handles consumer values (§5.2).
+4. **Readable without tooling.** Canonical files are plain markdown with HTML-comment directives.
+   Forges, editors, and renderers handle them as they are (§5.1).
+5. **A spec, not a product.** The normative core is small and implementation-agnostic. Anyone can
+   implement it, and no vendor sits in the path (§5.0, §7).
 
 ---
 
@@ -155,12 +88,12 @@ provides end to end.
 | **Fragment** | One unit of canonical markdown (an instruction, a skill, a hook, a guide section). Fragments are reusable across render targets. |
 | **Directive** | A markup instruction to the renderer: an *include*, a *slot*, or an *EJS* expression. |
 | **Render stage** | One pass of mdcast rendering. There are two: **stage 1** (package build) and **stage 2** (consumer render). |
-| **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for JS, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
-| **Manifest** | The content manifest: one canonical file — `mdcast/mdcast.json`, beside the shared content it declares (agentsMd, partials, skills, decisions; implementation pointers; schema version). One solid schema; the extension is free, the schema is not. A package ships a copy at the same relative place. |
-| **Config host** | Where harness + context + local additions live: the repo's established workspace config wins — `nx.json` plugin options for an NX workspace, `mdcast.toml` for a Rust workspace (*project.json if it exists*); the root `mdcast.json` stands in as the host where the repo has no established place. One host per repo; two fail closed. |
-| **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. |
-| **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. |
-| **Render** | The act of producing destination output from canonical content + context, for a declared harness. |
+| **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for the NX ecosystem, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
+| **Manifest** | The content manifest: one canonical file, present in every package, in JSON, TOML, or YAML. It declares the shared content, identity, apply-to targeting, front matter, catalog tags, and implementation pointers, and it carries a schema version. Its exact shape is open (§5.4). Canonical files are pure markdown; the manifest carries their front matter. |
+| **Config host** | Where harness + context + local additions live: the repo's established workspace config wins — `nx.json` plugin options for an NX workspace, `mdcast.toml` for a Rust workspace (*project.json if it exists*); the root `mdcast.{json,toml,yaml}` stands in as the host where the repo has no established place. One host per repo; two fail closed. |
+| **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. A destination declares a list of harnesses, rendered in parallel. |
+| **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. See [metaharness.tools](https://metaharness.tools/) for the orchestration sense; the harness-optimization sense is out of scope. |
+| **Render** | The act of producing destination output from canonical content + context, for each declared harness. |
 | **Enriched context** | The composite of build-time facts and consumer-side providers used to resolve slots at stage 2. |
 
 ---
@@ -168,13 +101,94 @@ provides end to end.
 ## 5. The specification
 
 Conformance language: **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, **MAY** are to be read as
-in RFC 2119. A conformant implementation is one whose *normative core* (§5) behaves as specified, so
-that **two independent implementations render the same canonical content to the same output** given
-the same harness and context. Everything outside §5 is informative.
+in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), as updated by [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174). A conformant implementation is one whose *normative core* (§5) behaves as specified (§9). Everything
+outside §5 is informative.
+
+### 5.0 Normative core in formal notation
+
+This section restates §5.1–§5.3 as a grammar, signatures, semantics, and invariants. Where this section
+and the prose disagree, this section governs.
+
+**Grammar** (EBNF; `? … ?` denotes informal text):
+
+```
+directive = include | slot | ejs ;
+include   = "<!-- include:" path " -->" ;
+slot      = "<!-- slot:" key " -->" ;
+ejs       = "<%" [ "=" ] expr "%>" ;
+path      = ? any text without " -->" ? ;
+key       = ? dotted identifier, segments of letters, digits, and "_" ? ;
+expr      = ? any text without "%>", evaluated with EJS semantics ? ;
+```
+
+**Signatures:**
+
+```
+Markdown   = plain markdown text without front matter
+Context    = map from key to string value, supplied by the consumer
+BuildFacts = map from key to string value, fixed when the package is built
+Harnesses  = non-empty list of harness definitions (§5.5)
+Inventory  = set of keys of slot directives outside code fences in S1 output
+Entry      = one manifest item (§5.4)
+Package    = output of S1
+
+S1    : Markdown × BuildFacts -> Package          -- resolves include and ejs; keeps slot directives
+S2    : Markdown × Context × Harness -> Markdown  -- resolves slot directives for one harness
+Render: Markdown × Context × Harnesses -> Map<Harness, Markdown>  -- S2 applied to each harness
+Gate1 : Markdown -> {pass, fail}                  -- after S1
+Gate2 : Markdown × Inventory × Context -> {pass, fail}  -- after S2
+GateM : Manifest × Package -> {pass, fail}  -- manifest checks (§5.4)
+FM    : Entry × Harness -> FrontMatter  -- front matter block (§5.5)
+```
+
+S2 accepts any markdown, so re-rendering is defined. Both gates run as stated in §5.3.
+
+**Semantics.** These rules define the output. Every conformant engine computes the same text, except
+in the free surfaces of §7.
+
+- `include(path)` is replaced by the partial's content, with these rules applied to that content
+  recursively. One trailing newline of the partial is removed before substitution.
+- `ejs(expr)` is replaced by the result of evaluating `expr` in S1, with `BuildFacts` in scope. For
+  `<%= expr %>`, the value is inserted as text. Other forms follow EJS semantics. If evaluation fails,
+  the directive is kept verbatim. EJS is an optional family (§5.1): an engine that does not implement
+  it keeps every `ejs` directive verbatim, which makes Gate1 fail.
+- `slot(key)` is replaced in S2 by `Context[key]` if the key is defined. Otherwise the directive is
+  kept verbatim.
+- Any directive inside a code fence is never replaced.
+- `S1` and `S2` apply to each file of the canonical markdown set (§5.1). Other files are unchanged.
+- `FM(e, h)` writes the fields that the front matter convention of `h` selects, in the convention's order,
+  with values from `e`. A convention that selects no fields yields no block.
+
+**Invariants.** These are the test oracle. Property-based tests check them over generated inputs.
+Worked examples are informative.
+
+- **I1 Determinism:** S1(x, f) = S1(x, f), and S2(m, c, h) = S2(m, c, h).
+- **I2 Stage separability:** S1 takes only BuildFacts and the Markdown. It takes no Context and no Harness.
+- **I3 Fence literalness:** a directive inside a code fence appears unchanged in S1(x) and in S2 output.
+- **I4 Pass-through:** an unresolved directive appears verbatim in the output.
+- **I5 Slot preservation:** S1 keeps every slot directive outside code fences. A slot in an included
+  partial survives S1.
+- **I6 Fixed point:** S2(S2(m, c, h), c, h) = S2(m, c, h).
+- **I7 Gate soundness:** Gate1(S1(x, f)) = fail if an include or ejs directive remains outside a code
+  fence. Gate2(S2(m, c, h), i, c) = fail if a slot directive remains outside a code fence, or if a key
+  in Inventory i is absent from c.
+- **I8 Harness isolation:** Render(m, c, H)[h] = Render(m, c, [h])[h] for every h in H. A harness's
+  output does not depend on the other harnesses declared with it.
+- **I9 Path disjointness:** no two harnesses in H write the same destination path. Gate2 fails
+  otherwise.
+
+- **I10 Verbatim carriage:** a file outside the canonical markdown set is identical in input and output.
+- **I11 Front matter determinism:** `FM(e, h)` depends only on the entry `e` and the harness `h`.
+- **I12 Manifest gate soundness:** GateM(M, P) = fail if a manifest pointer does not resolve in P, if two
+  items share an identity, if a canonical markdown file begins with a front matter block, or if a skill's
+  `name` differs from its directory name (Agent Skills specification).
+
+**Comparison.** Outputs are compared after normalizing line endings and trailing whitespace on each
+line. No other normalization is permitted.
 
 ### 5.1 Canonical content and directives
 
-Canonical content **MUST** be plain markdown. Directives come in **two families**, handled
+Canonical content **MUST** be plain markdown with no front matter (§5.4). Directives come in **two families**, handled
 separately:
 
 **HTML-comment directives** — transparent to any markdown renderer:
@@ -186,10 +200,18 @@ separately:
   context. Slotted islands **MUST** use HTML comments (not visible delimiters such as `{{var}}`) so
   they remain transparent to any markdown renderer.
 
-**EJS directives** — template logic:
+HTML comments are the chosen syntax for the two HTML-comment directives for backward compatibility and
+transparency. They are part of standard markdown ([CommonMark](https://spec.commonmark.org/)), so editors, forges, and renderers pass them through
+unchanged, and a renderer that does not know mdcast ignores them. Canonical files stay valid markdown,
+and the directives do not show in rendered output. Visible delimiters such as `{{var}}` break both
+properties (§6.4).
+
+**[EJS](https://ejs.co/) directives** — template logic:
 
 - `<% … %>` expressions (conditionals, loops, evaluation), processed as a **separate pass**. EJS is
-  structural and resolves at **stage 1**.
+  structural and resolves at **stage 1**. EJS is an **optional family**: an engine that does not
+  implement it **MUST** keep every EJS directive verbatim and fail the gate (Gate1), so a package
+  that uses EJS renders only on an engine that supports it (§5.0).
 
 Rendering rules:
 
@@ -197,6 +219,10 @@ Rendering rules:
 - The HTML-comment family **MUST** be invisible in any conformant markdown renderer (the transparency
   invariant). EJS is not transparent by design; it is resolved away at stage 1 and **MUST NOT**
   appear in shipped package content except as a pass-through hole (§5.3).
+- Include paths are relative to the package root.
+- The canonical markdown set is the set of files named by manifest entries, plus `references/**/*.md`
+  inside a skill directory. Every other file, including `scripts/` and `assets/`, is carried
+  byte-for-byte, and no directive is resolved in it (I10).
 - An implementation **MAY** support additional directive families, but **MUST NOT** change the
   semantics of the two defined families.
 
@@ -210,12 +236,12 @@ Rendering happens **twice**, split by what is knowable when:
 - **Stage 2 — consumer render.** At the destination, the renderer runs again over the installed
   content with an **enriched context** — build-time facts embedded in the package, augmented by
   consumer-side providers (repo, workspace tooling) — resolving **slotted islands** into final output
-  **for the declared harness**.
+  **for each declared harness**.
 
 The split is by knowability: includes and template logic are content structure, fixed at build time;
-slots carry context-dependent data knowable only at consumption. A consumer receives structurally
-resolved, otherwise inert markdown and runs slot completion only — **no partial resolution, no
-template engine, at stage 2**.
+slots carry context-dependent data knowable only at consumption. A consumer receives structurally resolved,
+otherwise inert markdown and runs slot completion only — **no partial resolution, no template engine,
+at stage 2**.
 
 ```mermaid
 flowchart TD
@@ -226,7 +252,7 @@ flowchart TD
     KEEP --> PKG[("package content")]
     subgraph S2["stage 2 · consumer render"]
         PKG --> RES2["resolve slots"]
-        CTX["enriched context + declared harness"] --> RES2
+        CTX["enriched context + declared harnesses"] --> RES2
         RES2 --> OUT["final output"]
     end
 ```
@@ -262,12 +288,16 @@ counterpart to the canonical package. The package says *what* is shared; the man
 contains*; the repo's **config host** (§5.5) says *how it renders here* — harness and context.
 
 - The manifest **MUST** have **one solid schema** — one canonical shape, published and versioned —
-  and **one canonical file**, `mdcast/mdcast.json`, beside the shared content it declares. The
-  extension is free where a host exists, but the manifest itself has one name; an ecosystem
+  and **one canonical file**, `mdcast.{json,toml,yaml}`. Its location is free; the requirement is that it is present in every package.
+  The serialization is chosen to fit the target ecosystem (JSON, TOML, or YAML). A package **MUST** carry
+  exactly one manifest file, and a directory **MUST NOT** hold both a manifest and a config stand-in (§5.5). All serializations **MUST** encode the same data model: strings, booleans,
+  numbers, arrays, and tables. Dates, YAML anchors, and other types outside that model **MUST NOT**
+  appear. An ecosystem
   **MUST NOT** invent a different shape. Implementations MAY derive typed bindings from the
   published schema.
-- The manifest **MUST** declare the shared **content** — agentsMd, partials, skills, decisions —
-  each entry with an **implementation pointer**; **instruction targeting** rides the entries.
+- The manifest **MUST** declare the shared **content** — agentsMd, partials, skills, instructions, rules,
+  agent personas, guides, decisions — each entry with an **implementation pointer**; **instruction
+  targeting** rides the entries.
   Harness and context live in the repo's config host (§5.5), not in the manifest.
 - The manifest **MUST** carry a **schema version**.
 - The validation gate **MUST** check that every manifest **pointer resolves**; a stale entry (e.g. a
@@ -278,15 +308,23 @@ contains*; the repo's **config host** (§5.5) says *how it renders here* — har
 
 Each manifest **entry** captures instruction metadata:
 
-- **identity**, **apply-to targeting**, **front matter fields**;
+- **identity**, **apply-to targeting**, and **all front matter fields** that the rendered file needs
+  (for example name, description, and globs);
 - **catalog tags** — `author`, `origin` (first-party vs third-party), `inspiration`, and arbitrary
   labels — enabling filtering and grouping (e.g. "all third-party skills", "everything by a given
   author");
 - a **pointer to the local markdown file** where the instruction implementation lives. The manifest
   is the index; the file is the implementation; the discovery pass follows the pointers.
 
-Catalog tags **MUST** be package-level metadata, not embedded in skill front matter, so skill files
-stay conformant with the skill format they target. `origin` **SHOULD** double as provenance for
+**Open: manifest shape.** The field names, nesting, and value types of the manifest are not yet specified.
+Until they are, the requirements in this section define it. No schema is normative yet. The requirement
+that the manifest follow one solid schema stands, and that schema is still to be designed.
+
+Canonical files **MUST** be pure markdown with no front matter, whatever their kind (skill, instruction,
+rule, agent persona, guide). Every front matter field and every catalog tag **MUST** live in the
+manifest entry, so the canonical file stays conformant with the format it targets. The validation gate
+**MUST** fail on a canonical file that begins with a front matter block. A harness renders front matter
+from the entry when its output format requires it (§5.5). `origin` **SHOULD** double as provenance for
 vendored third-party content, feeding attribution/license tracking and the trust model (§5.8).
 
 Manifests **MAY** be discovered from installed packages as well as the repo root (a workspace library
@@ -297,29 +335,38 @@ concern** — see §6.3.
 
 **Harnesses are data, not code.**
 
+- **Config host.** The config host selects one or more harnesses and supplies context, a map from key to
+  string. Its shape is open (§5.4).
 - A harness **MUST** be defined as metadata (YAML) covering its vitals: **front matter conventions,
   destination paths, filename patterns, and harness-specific metadata**.
 - An implementation **MUST** know its supported harnesses upfront; the definitions **MAY** ship with
   the engine.
-- A destination repo **MUST** declare the harness it needs, in a **config host** — one per repo.
-  The renderer **MUST** emit **only** what the declared harness needs.
+- A destination repo **MUST** declare the harnesses it needs, as a non-empty list, in a **config host**
+  — one per repo. The renderer **MUST** emit **only** what the declared harnesses need.
+- Harnesses render **in parallel and independently**. The output for one harness **MUST NOT** depend on
+  any other declared harness. Two harnesses **MUST NOT** write the same destination path; the gate
+  **MUST** fail if they do (§5.0, I8 and I9).
 - The config host is the repo's **established workspace config** where one exists — the NX
   analogue of *project.json if it exists*: `nx.json` plugin options for an NX workspace,
   `mdcast.toml` for a Rust workspace. Where the repo has no established place, the root
-  `mdcast.json` **stands in** as the host (harness + context only). Two hosts at once **MUST**
+  `mdcast.{json,toml,yaml}` **stands in** as the host (harness + context only). Two hosts at once **MUST**
   fail closed — the same values in two files are a drift source. CLI flags **MAY** override the
-  host (`--harness` wins) or augment its context (`--set` entries land after the host's context,
+  host (`--harness` replaces the list) or augment its context (`--set` entries land after the host's context,
   nearest-wins).
-- Adding a harness **MUST** be a metadata definition, not engine code.
+- **Front matter.** A harness's front matter convention selects the fields written into the block, in order.
+  `FM(e, h)` (§5.0) produces the block from the entry, serialized as YAML, delimited by `---` lines, and
+  followed by one empty line before the body. A convention that selects no fields produces no block.
+- Adding a harness **MUST** be a metadata definition, not engine code. Its front matter mapping is a
+  field mapping, not template evaluation, and it runs at stage 2.
 
 ```mermaid
 flowchart LR
     Y["harness YAML — paths · front matter · filename patterns"] --> ENG["renderer"]
-    DECL["destination repo declares harness"] --> ENG
-    ENG --> OUT["emits only that harness's output"]
+    DECL["destination repo declares harnesses"] --> ENG
+    ENG --> OUT["emits only the declared harnesses' outputs"]
 ```
 
-**Meta-harnesses.** The catalog **MAY** hold meta-harness entries — the orchestration layer *above*
+**Meta-harnesses** ([orchestration sense](https://metaharness.tools/)). The catalog **MAY** hold meta-harness entries — the orchestration layer *above*
 harnesses (cross-repo coordination, session memory, routing, policy). Content destined for a
 meta-harness is a catalog target like any other: same metadata, same engine. This class is **reserved,
 not committed**; adapters **SHOULD** be built only when an implementation actually targets one.
@@ -377,8 +424,8 @@ flowchart LR
     M1 --> P[package content — slots intact]
     P --> M2[stage 2 · consumer render]
     X[enriched context — package facts + repo / workspace providers] --> M2
-    H[harness declaration + YAML definition] --> M2
-    M2 --> R[rendered output for the declared harness]
+    H[harness declarations + YAML definitions] --> M2
+    M2 --> R[rendered output for each declared harness]
 ```
 
 ### 6.2 Patterns
@@ -393,27 +440,11 @@ flowchart LR
   **envelope**, never in the engine.
 - **Two-stage knowability.** Structure at build time; context at consumption time.
 
-### 6.3 Ecosystem envelopes (example)
+### 6.3 Ecosystem envelopes and reference implementation
 
-Manifest enumeration is an **ecosystem concern** — a single concern, owned by the envelope. A
-per-ecosystem *envelope* enumerates projects — in the repo and in package trees — and hands the
-discovered manifest set to the engine, which never walks package trees itself:
-
-- **JS**: walk `node_modules` **and** workspace projects, adapting to the workspace tool in use
-  (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces, or a
-  generic manifest fallback). New workspace tools are pluggable adapters, never engine changes.
-- **Rust**: use cargo's workspace/metadata machinery, cargo workspaces included.
-
-```mermaid
-flowchart LR
-    subgraph ENV["envelope · ecosystem-specific"]
-        WALK["enumerate projects — repo · node_modules · cargo · workspace tool"] --> SET["discovered manifest set"]
-    end
-    SET --> ENG["engine · ecosystem-agnostic — manifests + markdown only"]
-```
-
-The manifest is the only touchpoint: the envelope enumerates projects and discovers manifests;
-there is no engine-side discovery.
+Ecosystem envelopes, and one reference implementation with NX and Rust examples, are described in
+[docs/reference-implementation.md](docs/reference-implementation.md). They are not part of the
+normative core.
 
 ### 6.4 Anti-patterns
 
@@ -423,90 +454,92 @@ there is no engine-side discovery.
 - **Engine-walks-trees** — in-repo or package; leaks discovery into the engine.
 - **Folding scoped rules into root files** without their condition — silent over-application.
 
-### 6.5 A reference implementation
+### 6.5 Authoring style (informative)
 
-The mdcast concept was extracted from a working lab system. That system — a canonical instructions
-repo, a Rust CLI renderer (`mdpress`), an NX plugin for monorepo consumption, and distribution through
-a self-hosted package registry — is **one possible reference implementation**, not part of the spec.
-The spec mandates no language, no tool, no registry, and no repo layout.
+Normative text in this specification follows controlled-language rules inspired by
+[ASD-STE100](https://www.asd-ste100.org/) (Simplified Technical English):
 
-### 6.6 Reference implementation examples (JS and Rust)
+- Each defined term from §4 has one meaning and is used only with that meaning. Do not use a synonym
+  for a defined term.
+- Write short, imperative sentences. Put one requirement in each sentence.
+- Use MUST, SHOULD, and MAY only in the RFC 2119 sense, and only in normative text.
+- Keep formal statements in §5.0 and explanations in prose.
+- Canonical content is written by people. Directives are part of the surface that authors read and
+  type, so keep them readable in raw source. Put each directive on its own line, and show each one in
+  an example, not only in the grammar.
 
-The normative core is implementation-agnostic; the **ecosystem-specific plumbing** — envelope
-discovery, render invocation, distribution — looks like this in two ecosystems.
-**These are examples, not requirements.** Any stack honoring §5 may differ.
+```markdown
+## Install
 
-Common to both: the **output** is governed by the harness definition (§5.5), not the ecosystem —
-same attribution markers (§5.6), same traceability README, same harness layout. Only the plumbing
-differs, and the engine (`mdpress`) is the same binary in both. Both envelopes auto-detect their
-mode — **consumer** (render from the installed package's shipped content) vs **dogfood** (build the
-package from source with the bundled engine, then render) — and carry the drift gate as `sync
---check`: re-render, diff against committed output, never write. `--explain` reports unresolved
-directives with stage and context attribution.
+<!-- include:partials/install-steps.md -->
 
-#### JS — NX.dev monorepo
-
-The reference JS implementation is an **[NX.dev](https://nx.dev/)** monorepo. NX supplies natively what mdcast needs:
-a **project graph** (discovery), **project tags** (identity-based targeting), and **release groups**
-(lockstep versioning).
-
-| Concern | Example |
-|---|---|
-| Package | `@acme/ai-instructions` on an [npm](https://www.npmjs.com/) registry — public, or self-hosted ([Forgejo](https://forgejo.org/), [JFrog](https://jfrog.com/artifactory/), [Verdaccio](https://verdaccio.org/)) |
-| Harness declaration | the `nx.json` plugin options — the established config host (the "known place" of §5.5); the root `mdcast.json` stands in only where a repo has no established place |
-| Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
-| Envelope (discovery) | walk the **NX project graph** + `node_modules/**/mdcast.json`; installed instruction packages bundle their own `mdcast.json` |
-| Render invocation | `nx sync` — the plugin registers a **global sync generator**; or `mdpress sync` directly |
-| Distribution | publish to the npm registry; consumers `npm install`; **lockstep via an NX release group** |
-
-`nx.json` — the established config host (illustrative); the content manifest lives at
-`mdcast/mdcast.json`:
-
-```json
-{
-  "plugins": [
-    {
-      "plugin": "@acme/mdcast-nx",
-      "options": { "harness": "dsh", "context": { "repo.name": "acme" } }
-    }
-  ],
-  "sync": { "globalGenerators": ["@acme/mdcast-nx:render"], "applyChanges": true }
-}
+Project owner: <!-- slot:project.owner -->
+Release year: <%= 2026 %>
 ```
 
-Project tags drive targeting — instructions scoped to `scope:infra` reach only matching projects:
+This section adopts general principles only. ASD-STE100 is a copyrighted standard, and its vocabulary
+is not reproduced here.
 
-```json
-{ "name": "infra", "tags": ["scope:infra", "type:lib"] }
+### 6.6 Worked example (informative)
+
+One canonical skill, rendered for two harnesses. The harness names and paths are illustrative.
+
+**Canonical package** (`acme-instructions`, pure markdown):
+
+`skills/deploy/SKILL.md`
+
+```markdown
+# Deploy to staging
+
+Run the release script for <!-- slot:project.name -->.
+
+<!-- include:partials/signoff.md -->
 ```
 
-Each published instruction package may bundle an `mdcast.json` carrying catalog tags and pointers (§5.4);
-the envelope finds it by walking the project graph and `node_modules` — never the engine.
+`partials/signoff.md`
 
-#### Rust — cargo / workspaces
-
-| Concern | Example |
-|---|---|
-| Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
-| Harness declaration | `mdcast.toml` at the repo root — the Rust workspace's established config host (the "known place" of §5.5) |
-| Manifest | the shared manifest `mdcast/mdcast.json` — the same file as JS, beside the content |
-| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `mdcast/mdcast.json` |
-| Render invocation | `cargo mdcast sync` — the `mdcast` envelope crate ships a `cargo-mdcast` subcommand (the plain binary spelling `mdcast sync` behaves identically); `--check` is the drift gate |
-| Distribution | publish to crates.io / a private registry; consumers fetch via cargo; render is explicit, **not** a `build.rs` |
-| Targeting | by crate name / path (Rust has no tag system); `mdcast.json` targets crates |
-
-```toml
-# mdcast.toml — the Rust workspace's established config host: harness + context
-harness = "dsh"
-
-[context]
-"repo.name" = "acme-org"
+```markdown
+Report the result to <!-- slot:project.owner -->.
 ```
 
-The **manifest schema version** lives in the manifest — the `version` field of
-`mdcast/mdcast.json`, at the package or the repo root. The **content-package version** is carried separately by the distribution
-(lockstep across ecosystems, per §8). The engine reads the manifest and the markdown; the envelope —
-not the engine — did the walking to find them (§6.3).
+**Manifest** (the one place front matter lives). It declares two items:
+
+- The skill `deploy`, at `skills/deploy/SKILL.md`, with front matter `name: deploy`, `description: Deploy the project to staging after tests pass.`, and tags `author: acme-platform` and `origin: first-party`.
+- The partial `signoff`, at `partials/signoff.md`.
+
+The manifest's exact shape is open (§5.4).
+
+**Consumer** selects the harnesses `skill-dir` and `agents-md`, and supplies `project.name: shop` and `project.owner: payments-team`.
+
+**Harnesses.** `skill-dir` writes `.claude/skills/<name>/SKILL.md` with the front matter fields `name` and `description`. `agents-md` writes `AGENTS.md` with no front matter.
+
+**Rendered output**, `skill-dir`, at `.claude/skills/deploy/SKILL.md`:
+
+```markdown
+---
+name: deploy
+description: Deploy the project to staging after tests pass.
+---
+
+# Deploy to staging
+
+Run the release script for shop.
+
+Report the result to payments-team.
+```
+
+**Rendered output**, `agents-md`, at `AGENTS.md`:
+
+```markdown
+# Deploy to staging
+
+Run the release script for shop.
+
+Report the result to payments-team.
+```
+
+Attribution markers and the traceability README (§5.6) are omitted for brevity. Both outputs must
+carry them.
 
 ---
 
@@ -519,7 +552,11 @@ mdcast deliberately does **not** standardize:
   business.
 - **Storage beyond the manifest.** How implementations store canonical content internally.
 - **Engine implementation.** Language, parsing strategy, and internal structure are free.
-- **Repo layout.** Destination folder structure is defined by the harness, not the spec.
+- **Repo layout.** Destination folder structure is defined by the harness, not the spec. The only layout
+  rule is that a package carries a manifest (§5.4).
+- **Attribution wording and traceability README layout.** Fields required by §5.6 must be present and
+  checkable. Their wording and layout are free.
+- **Output whitespace beyond the normalization in §5.0.**
 
 These are **free surfaces**: they can improve without a spec change. The normative core is kept
 narrow — a small interoperability floor — so the idea can evolve through versions rather than fossilize
@@ -550,7 +587,7 @@ An implementation conforms to mdcast **v0.2.0** if it:
 2. Renders in two separable stages — structure at build, context at consumption (§5.2).
 3. Is fault-tolerant in the renderer and fail-closed at the gate, with an explain mode (§5.3).
 4. Reads a versioned manifest with catalog tags and resolving pointers (§5.4).
-5. Treats harnesses as upfront YAML data, emits only the declared harness's output, and preserves
+5. Treats harnesses as upfront YAML data, emits only the declared harnesses' output, and preserves
    rule scoping (§5.5).
 6. Emits attribution markers and a per-folder traceability README (§5.6).
 7. Carries a re-render-diff drift check with provenance (§5.7).
@@ -558,8 +595,62 @@ An implementation conforms to mdcast **v0.2.0** if it:
 9. Maps published versions to canonical commits, so a version string found anywhere resolves to
    reviewed source (§5.6).
 
-Two conformant implementations rendering the same canonical content, harness, and context **MUST**
-produce the same output.
+Conformance is checked against the invariants in §5.0 and the worked examples, compared after the
+normalization in §5.0. Two conformant implementations rendering the same canonical content, harness,
+and context **MUST** produce the same output, except in the free surfaces of §7.
+
+## Appendix A: Prior art (informative)
+
+Several projects already treat agent instructions as versioned artifacts. The descriptions below come
+from their public documentation.
+
+- **[APM](https://github.com/microsoft/apm)** (Microsoft's Agent Package Manager) is the closest prior
+  art. `apm.yml` declares agent primitives, and `apm install` writes each one in each target harness's
+  format. `apm.lock.yaml` records the source commit and a SHA-256 hash for each deployed file. APM
+  validates agent frontmatter per target ([apm#581](https://github.com/microsoft/apm/issues/581), closed
+  through #1513). Per-target frontmatter transformation
+  is still a proposal. Git sources pin refs, and registry packages use SemVer. APM publishes its formats
+  as an open specification, OpenAPM v0.1, with conformance tests. mdcast differs in two-stage rendering,
+  plain-markdown canonical content, a dual audience (agents and people), and harnesses as data.
+- **[JFrog Artifactory](https://docs.jfrog.com/artifactory/docs/agent-packages-repositories)** hosts
+  Agent Packages repositories for the APM protocol. Packages are `.zip` archives laid out as
+  `<owner>/<name>/<name>-<version>.zip`, and registry dependencies require a SemVer version. The
+  documentation covers storage, publishing, and installation. It does not cover authoring or rendering.
+- **[Agent Plugins](https://agent-plugins.org/)** is a vendor-neutral packaging standard, version 1.0.0.
+  A plugin is a directory with `plugin.json`, `skills/`, and `mcp.json`. Its initial technical steering
+  committee includes Amazon, Cursor, Microsoft, OpenAI, and Vercel. Client-specific features go in
+  reverse-domain extension namespaces. A harness can emit this layout, so Agent Plugins is a harness
+  target, not a competing format.
+- **[Agent Skills](https://agentskills.io/)** is the open format for `SKILL.md`. Its front matter requires
+  `name` and `description`, and a skill directory may contain `scripts/`, `references/`, and `assets/`.
+  A canonical skill in mdcast is pure markdown. The harness adds the required front matter at render
+  time, from the manifest entry (§5.4).
+
+The common floor is that instructions and skills are software: version them, render them, and detect
+drift. The projects above cover parts of that floor. mdcast's contribution is the rendering contract
+between one canonical source and many harnesses.
+
+## References
+
+**Normative**
+
+- [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119): key words for requirement levels.
+- [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174): clarifies RFC 2119 on capitalization.
+
+**Informative**
+
+- [EJS](https://ejs.co/): embedded JavaScript templates, the optional EJS directive family (§5.1).
+- [CommonMark](https://spec.commonmark.org/): the markdown dialect whose raw HTML handling makes the
+  HTML-comment directives transparent (§5.1).
+- [ASD-STE100](https://www.asd-ste100.org/): Simplified Technical English, the basis of the authoring
+  style (§6.5).
+- [metaharness.tools](https://metaharness.tools/): the orchestration sense of *meta-harness* used for
+  the catalog meta-harness class (§4, §5.5).
+- [APM](https://github.com/microsoft/apm): the closest prior art (Appendix A).
+- [JFrog Artifactory Agent Packages](https://docs.jfrog.com/artifactory/docs/agent-packages-repositories): registry support for the APM protocol (Appendix A).
+- [Agent Plugins](https://agent-plugins.org/): packaging standard for skills and MCP servers (Appendix A).
+- [Agent Skills specification](https://agentskills.io/specification): the `SKILL.md` format and
+  directory layout, used for `skill` entries (§5.4).
 
 ---
 

@@ -1,0 +1,6 @@
+{
+  "description": "An undefined slot passes through verbatim and makes the gate fail",
+  "stage": "S2",
+  "invariants": ["I4", "I7"],
+  "gate": "fail"
+}

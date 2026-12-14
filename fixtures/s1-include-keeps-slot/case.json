@@ -1,0 +1,6 @@
+{
+  "description": "A slot inside an included partial survives S1 unchanged",
+  "stage": "S1",
+  "invariants": ["I5", "I1"],
+  "gate": "pass"
+}
