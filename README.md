@@ -93,7 +93,7 @@ Five claims define the design. Prior art, and how mdcast differs from it, is in
 | **Host** | A place where manifest values are written. Root hosts sit at the root and MAY carry config and content. Package hosts sit in a package's own metadata or are inferred from its files, and carry content only. |
 | **Root** | The top directory of the workspace that owns the repository's workspace config. For a single-repo workspace, it is the repository root. |
 | **Config** | The harnesses a repository renders and the context it supplies (§5.5). Config is written only in root hosts, and never ships. |
-| **Content** | Entries that declare shared instructions: identity, front matter, targeting, and pointers. Declared locally in a package, or at the root for the whole repository. An envelope ships the content entries the merged manifest exposes, by reference to the root manifest. |
+| **Content** | Entries that declare shared instructions: identity, front matter, targeting, and pointers. Declared locally in a package, or at the root for the whole repository. An envelope ships content by referencing one or more manifests. |
 | **Extension namespace** | A reverse-domain prefix that an envelope or implementation owns, under which it places its own manifest keys (§5.4). |
 | **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. A destination declares a list of harnesses, rendered in parallel. |
 | **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. See [metaharness.tools](https://metaharness.tools/) for the orchestration sense; the harness-optimization sense is out of scope. |
@@ -314,8 +314,9 @@ fail closed.
   only in root hosts, and never ships.
 - **Content.** Entries that declare shared instructions: identity, front matter, targeting, and pointers. A
   content entry is declared **locally** in a package, or **at the root** for the whole repository. Content
-  entries are keyed by identity. An envelope ships exactly the content entries the merged manifest exposes. Exposed root entries are shipped
-  **by reference** to the root manifest. They are not copied.
+  entries are keyed by identity. An envelope packages content by **referencing** one or more manifests. A reference names a manifest by path,
+  or selects a collection of manifests by a discovery filter. The envelope does not copy the content. Its native
+  packaging decides which files ship.
 - **Root hosts.** The root manifest MAY be written in any of these root hosts: a standalone `mdcast` file in
   JSON, TOML, or YAML; the `options` of the mdcast plugin entry in `nx.json`, where the workspace has one, and no
   other part of `nx.json`; or the `mdcast` field of the root `package.json`. All root hosts form one layer. Root
@@ -357,8 +358,7 @@ fail closed.
   **MUST** fail closed. Any other identity collision **MUST** fail closed.
 - **Shared content.** A package reaches content from another package only through the ecosystem's dependency
   declaration.
-- **Shipped content.** Content ships only when the merged manifest exposes it, and an envelope packages exactly the exposed entries.
-  Config never ships. An envelope's shipped
+- **Shipped content.** Content ships only when an envelope references it. Config never ships. An envelope's shipped
   content is fixed when it is built. A consumer's config **MUST NOT** change it. The consumer's config changes only
   how that content renders at the consumer (§5.5).
 - **One schema, native serialization.** The manifest **MUST** have **one solid schema**: one canonical shape,
@@ -388,7 +388,7 @@ Each manifest **entry** captures instruction metadata:
   is the index; the file is the implementation; the discovery pass follows the pointers.
 
 **Open.** The field names, nesting, and value types of the manifest are not yet specified, and neither are
-the keys each host carries. The field that marks a content entry as exposed is also not yet specified. Until these are decided, the requirements in this section define the
+the keys each host carries. How an envelope names the manifests it references is envelope-native and not specified here. Until these are decided, the requirements in this section define the
 manifest. No schema is normative yet. The requirement that the manifest follow one solid schema stands, and
 that schema is still to be designed.
 

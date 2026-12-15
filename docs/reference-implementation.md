@@ -59,7 +59,7 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 | Config | the `options` of the mdcast plugin entry in `nx.json`, a root host (§5.4, §5.5) |
 | Content, local | the `nx` field of `package.json`, `project.json`, or inferred project configuration (package hosts) |
 | Content, root | a standalone `mdcast` file, the `options` of the mdcast plugin entry in `nx.json`, or the root `package.json` `mdcast` field (root hosts) |
-| Packaging | each envelope ships the exposed entries of the merged manifest, by reference to the root manifest (§5.4) |
+| Packaging | the npm package's own file list decides what ships; the package references one or more manifests by path or discovery filter (§5.4) |
 | Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
 | Envelope (discovery) | walk the **NX project graph**, the root, and installed dependencies; discover every manifest host and merge them (§5.4) |
 | Render invocation | `nx sync` — the plugin registers a **global sync generator**; or `mdpress sync` directly |
