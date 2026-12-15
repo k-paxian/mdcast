@@ -57,14 +57,16 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 | Concern | Example |
 |---|---|
 | Package | `@acme/ai-instructions` on an [npm](https://www.npmjs.com/) registry — public, or self-hosted ([Forgejo](https://forgejo.org/), [JFrog](https://jfrog.com/artifactory/), [Verdaccio](https://verdaccio.org/)) |
-| Repo-state intent | the `nx.json` plugin options, the NX workspace host (§5.4, §5.5) |
-| Publish intent | the `nx` field of `package.json`, `project.json`, or inferred project configuration; Nx merges them, and the manifest merge applies (§5.4) |
+| Repo-state | the `nx.json` plugin configuration, a root host (§5.4, §5.5) |
+| Content, local | the `nx` field of `package.json`, `project.json`, or inferred project configuration (package hosts) |
+| Content, root | a standalone `mdcast` file, the `nx.json` plugin configuration, or the root `package.json` `mdcast` field (root hosts) |
+| Packaging | each envelope references the root manifest; the selection rule is open (§5.4) |
 | Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
-| Envelope (discovery) | walk the **NX project graph** and installed dependencies; read each package's publish intent from its package hosts |
+| Envelope (discovery) | walk the **NX project graph**, the root, and installed dependencies; discover every manifest host and merge them (§5.4) |
 | Render invocation | `nx sync` — the plugin registers a **global sync generator**; or `mdpress sync` directly |
 | Distribution | publish to the npm registry; consumers `npm install`; **lockstep via an NX release group** |
 
-`nx.json`, the NX workspace host (illustrative):
+`nx.json`, a root host (illustrative):
 
 ```json
 {
@@ -84,17 +86,17 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 { "name": "infra", "tags": ["scope:infra", "type:lib"] }
 ```
 
-Each published package's publish intent sits in its package hosts, with catalog tags and pointers (§5.4).
-The envelope finds it by walking the project graph and installed dependencies, never the engine.
+Package content sits in package hosts, and root content sits in root hosts. An envelope packages content by reference to the root manifest (§5.4).
+The envelope discovers every host and merges them. The engine never walks the tree (§6.3).
 
 #### Rust — cargo / workspaces
 
 | Concern | Example |
 |---|---|
 | Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
-| Repo-state intent | open: the Cargo workspace host is not yet chosen (§5.4, §5.5) |
-| Publish intent | open: the crate's package host is not yet chosen (§5.4) |
-| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; the envelope reads each crate's publish intent from its package hosts |
+| Repo-state | open: the Cargo root hosts are not yet chosen (§5.4, §5.5) |
+| Content and packaging | open: the Cargo hosts are not yet chosen (§5.4) |
+| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; the envelope discovers each crate's manifest hosts |
 | Render invocation | `cargo mdcast sync` — the `mdcast` envelope crate ships a `cargo-mdcast` subcommand (the plain binary spelling `mdcast sync` behaves identically); `--check` is the drift gate |
 | Distribution | publish to crates.io / a private registry; consumers fetch via cargo; render is explicit, **not** a `build.rs` |
 | Targeting | by crate name / path (Rust has no tag system) |
