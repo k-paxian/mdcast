@@ -403,10 +403,8 @@ vendored third-party content, feeding attribution/license tracking and the trust
 - Harnesses render **in parallel and independently**. The output for one harness **MUST NOT** depend on
   any other declared harness. Two harnesses **MUST NOT** write the same destination path; the gate
   **MUST** fail if they do (§5.0, I8 and I9).
-- Config values are merged under §5.4. The `--harness` flag asks for one more harness in this invocation. It adds
-  that harness to the render set and writes to no host, so it cannot conflict with a host. The renderer still
-  emits only what the declared harnesses need, and I9 applies to the combined set. The `--set` flag adds
-  context entries, which win over the merged context for the same key.
+- Config values are merged under §5.4. The render set is the set of harnesses the config declares. How an
+  implementation's command selects harnesses is outside this spec.
 - **Front matter.** A harness's front matter convention selects the fields written into the block, in order.
   `FM(e, h)` (§5.0) produces the block from the entry, serialized as YAML, delimited by `---` lines, and
   followed by one empty line before the body. A convention that selects no fields produces no block.
