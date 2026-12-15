@@ -88,7 +88,7 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 
 Package content sits in package hosts, and root content sits in root hosts. An envelope packages content by reference to the root manifest (§5.4).
 
-Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared.
+Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared. Root hosts (the standalone mdcast file, the `nx.json` plugin configuration, and the root `package.json` mdcast field) form one layer with no declared order. Their lists union, and a conflicting scalar key among them fails closed.
 The envelope discovers every host and merges them. The engine never walks the tree (§6.3).
 
 #### Rust — cargo / workspaces

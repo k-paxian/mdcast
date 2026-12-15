@@ -109,7 +109,7 @@ outside §5 is informative.
 
 ### 5.0 Normative core in formal notation
 
-This section restates §5.1–§5.3 as a grammar, signatures, semantics, and invariants. Where this section
+This section states the core of §5.1–§5.5 as a grammar, signatures, semantics, and invariants. Where this section
 and the prose disagree, this section governs.
 
 **Grammar** (EBNF; `? … ?` denotes informal text):
@@ -163,10 +163,12 @@ in the free surfaces of §7.
 - `S1` and `S2` apply to each file of the canonical markdown set (§5.1). Other files are unchanged.
 - `FM(e, h)` writes the fields that the front matter convention of `h` selects, in the convention's order,
   with values from `e`. A convention that selects no fields yields no block.
-- `Merge(hosts)` gives each key the value from the most local layer that sets it. Within one layer, the
-  envelope's declared order applies. If none applies and two hosts set the key, the merge fails (§5.4).
+- `Merge(hosts)` gives each scalar key the value from the most local layer that sets it, and each
+  list-valued key the union of all layers. Within one layer, the envelope's declared order applies to
+  conflicting scalar values. If no order applies, the merge fails (§5.4).
 
-**Invariants.** These are the test oracle. Property-based tests check them over generated inputs.
+**Invariants.** These are the test oracle. An engine's own test suite MAY check them with property-based tests over
+generated inputs. The fixtures in this repository stay static (fixtures/README.md).
 Worked examples are informative.
 
 - **I1 Determinism:** S1(x, f) = S1(x, f), and S2(m, c, h) = S2(m, c, h).
@@ -187,13 +189,14 @@ Worked examples are informative.
 - **I10 Verbatim carriage:** a file outside the canonical markdown set is identical in input and output.
 - **I11 Front matter determinism:** `FM(e, h)` depends only on the entry `e` and the harness `h`.
 - **I12 Manifest gate soundness:** GateM(M, P) = fail if a manifest pointer does not resolve in P, if two
-  items share an identity, if a canonical markdown file begins with a front matter block, or if a skill's
+  items of the merged manifest share an identity, if a canonical markdown file begins with a front matter block, or if a skill's
   `name` differs from its directory name (Agent Skills specification).
-- **I13 Merge precedence:** Merge(hosts) gives each key the value of the most local layer that sets it.
-  Within one layer, the value comes from the envelope's declared order. Where no order is declared and
-  two hosts in one layer set the key, Merge fails.
+- **I13 Merge precedence:** Merge(hosts) gives each scalar key the value of the most local layer that sets it,
+  and each list-valued key the union of all layers. Within one layer, hosts that set one scalar key to
+  different values are ordered by the envelope's declared order. Where no order is declared, Merge fails.
+  Equal values do not conflict.
 - **I14 Scale invariance:** adding a package to a workspace does not change Merge for any existing package.
-  Adding a root host changes only the root layer.
+  A change to a root host changes the root layer, and through it the merged manifest of every package (I15).
 - **I15 Input locality:** a package's merged manifest depends only on the root hosts, its own files, and the
   shipped manifests of its installed dependencies. It does not depend on any other package's local hosts.
 
@@ -307,7 +310,7 @@ mandated file. Its values are written in **hosts**. A host MAY carry config, con
   ships a selection of content **by reference** to the root manifest. It does not copy the content.
 - **Root hosts.** The root manifest MAY be written in any of these root hosts: a standalone `mdcast` file in
   JSON, TOML, or YAML; the `nx.json` plugin configuration, where the workspace has one; or the `mdcast` field
-  of the root `package.json`. The envelope decides which root hosts it supports.
+  of the root `package.json`. All root hosts form one layer. The envelope decides which root hosts it supports.
 - **Package hosts.** Package-local values MAY be written in a package's own metadata or inferred from its files
   (see inferred configuration, below). The reference implementation names them.
 - **Discovery.** An envelope **MUST** discover manifests from every host it supports. Discovery **MUST NOT**
@@ -328,12 +331,16 @@ mandated file. Its values are written in **hosts**. A host MAY carry config, con
 - **Layers.** Hosts merge in layers, ordered from most global to most local:
   1. root hosts;
   2. inferred package configuration;
-  3. package hosts.
+  3. package hosts;
+  4. command-line flags, which are written in no host.
 
-  A more local layer overrides a more global one for the same key. An override is not a conflict.
-- **Order within a layer.** An envelope MAY declare an order for the hosts of one layer, and it **MUST**
-  document that order. Where it declares none, two hosts in one layer that set the same key **MUST** fail
-  closed. The NX reference declares the order of its own hosts, as Nx's merge does (`docs/reference-implementation.md`).
+  A more local layer overrides a more global one for the same scalar key. List-valued keys union across
+  all layers. An override is not a conflict.
+- **Merge within a layer.** Hosts of one layer merge. A key that two hosts set to the same value agrees.
+  Two hosts that set one scalar key to different values are resolved by the envelope's declared order,
+  if it declares one. An envelope MAY declare that order, and it **MUST** document it. Where it declares
+  none, the merge **MUST** fail closed. The NX reference declares the order of its package hosts, as Nx's
+  merge does, and declares none for root hosts (`docs/reference-implementation.md`).
 - **Inferred configuration.** A package host MAY be inferred from the package's own files, for example by
   scanning its tree. Inference **MUST** be deterministic and **MUST NOT** read files outside the package.
 - **Identity collisions.** A content entry that shares an identity with another entry is an override only when
@@ -397,8 +404,8 @@ vendored third-party content, feeding attribution/license tracking and the trust
 - Harnesses render **in parallel and independently**. The output for one harness **MUST NOT** depend on
   any other declared harness. Two harnesses **MUST NOT** write the same destination path; the gate
   **MUST** fail if they do (§5.0, I8 and I9).
-- Config values are merged under §5.4. CLI flags **MAY** override the merged value (`--harness`
-  replaces the list) or augment its context (`--set` entries land after the merged context, nearest-wins).
+- Config values are merged under §5.4. Command-line flags are the most local layer. `--harness` adds to the
+  harness list, and `--set` adds context entries that win over the merged context for the same key.
 - **Front matter.** A harness's front matter convention selects the fields written into the block, in order.
   `FM(e, h)` (§5.0) produces the block from the entry, serialized as YAML, delimited by `---` lines, and
   followed by one empty line before the body. A convention that selects no fields produces no block.
