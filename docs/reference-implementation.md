@@ -10,8 +10,7 @@ per-ecosystem *envelope* enumerates projects — in the repo and in package tree
 discovered manifest set to the engine, which never walks package trees itself:
 
 - **NX**: walk `node_modules` **and** workspace projects, adapting to the workspace tool in use
-  (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces, or a
-  generic manifest fallback). New workspace tools are pluggable adapters, never engine changes.
+  (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces). New workspace tools are pluggable adapters, never engine changes.
 - **Rust**: use cargo's workspace/metadata machinery, cargo workspaces included.
 
 ```mermaid
@@ -88,7 +87,7 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 
 Package content sits in package hosts, and root content sits in root hosts. An envelope packages content by reference to the root manifest (§5.4).
 
-Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared. Root hosts (the standalone mdcast file, the mdcast plugin `options` in `nx.json`, and the root `package.json` mdcast field) form one layer with no declared order. Their lists union, and a conflicting scalar key among them fails closed.
+Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared. Root hosts (the standalone mdcast file, the mdcast plugin `options` in `nx.json`, and the root `package.json` mdcast field) form one layer with no declared order. Their lists union, and a conflicting scalar key among them fails closed. Config is written only in root hosts, and package hosts carry content only. Map-valued keys such as context merge key by key.
 The envelope discovers every host and merges them. The engine never walks the tree (§6.3).
 
 #### Rust — cargo / workspaces
