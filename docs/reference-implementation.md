@@ -34,7 +34,7 @@ The spec mandates no language, no tool, no registry, and no repo layout.
 
 ## Reference implementation examples (NX and Rust)
 
-> The key names in these examples are illustrative. The manifest and config host shapes are open (README §5.4, §5.5).
+> The key names in these examples are illustrative. The manifest's shape and its hosts are open (README §5.4, §5.5).
 
 The normative core is implementation-agnostic; the **ecosystem-specific plumbing** — envelope
 discovery, render invocation, distribution — looks like this in two ecosystems.
@@ -57,14 +57,14 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 | Concern | Example |
 |---|---|
 | Package | `@acme/ai-instructions` on an [npm](https://www.npmjs.com/) registry — public, or self-hosted ([Forgejo](https://forgejo.org/), [JFrog](https://jfrog.com/artifactory/), [Verdaccio](https://verdaccio.org/)) |
-| Harness declaration | the `nx.json` plugin options — the established config host (the "known place" of §5.5); the root `mdcast.{json,toml,yaml}` stands in only where a repo has no established place |
+| Repo-state intent | the `nx.json` plugin options, the NX workspace host (§5.4, §5.5) |
+| Publish intent | the `nx` field of `package.json`, `project.json`, or inferred project configuration; Nx merges them, and the manifest merge applies (§5.4) |
 | Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
-| Envelope (discovery) | walk the **NX project graph** + `node_modules/**/mdcast.json`; installed instruction packages bundle their own manifest |
+| Envelope (discovery) | walk the **NX project graph** and installed dependencies; read each package's publish intent from its package hosts |
 | Render invocation | `nx sync` — the plugin registers a **global sync generator**; or `mdpress sync` directly |
 | Distribution | publish to the npm registry; consumers `npm install`; **lockstep via an NX release group** |
 
-`nx.json` — the established config host (illustrative); the content manifest lives at
-`mdcast.json` (JSON, the NX-native serialization):
+`nx.json`, the NX workspace host (illustrative):
 
 ```json
 {
@@ -84,28 +84,22 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 { "name": "infra", "tags": ["scope:infra", "type:lib"] }
 ```
 
-Each published instruction package may bundle a manifest (`mdcast.{json,toml,yaml}`) carrying catalog tags and pointers (§5.4);
-the envelope finds it by walking the project graph and `node_modules` — never the engine.
+Each published package's publish intent sits in its package hosts, with catalog tags and pointers (§5.4).
+The envelope finds it by walking the project graph and installed dependencies, never the engine.
 
 #### Rust — cargo / workspaces
 
 | Concern | Example |
 |---|---|
 | Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
-| Harness declaration | `mdcast.toml` at the repo root — the Rust workspace's established config host (the "known place" of §5.5) |
-| Manifest | the shared manifest `mdcast.toml` — the same content as NX, serialized as TOML |
-| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; walk each crate's `mdcast.toml` |
+| Repo-state intent | open: the Cargo workspace host is not yet chosen (§5.4, §5.5) |
+| Publish intent | open: the crate's package host is not yet chosen (§5.4) |
+| Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; the envelope reads each crate's publish intent from its package hosts |
 | Render invocation | `cargo mdcast sync` — the `mdcast` envelope crate ships a `cargo-mdcast` subcommand (the plain binary spelling `mdcast sync` behaves identically); `--check` is the drift gate |
 | Distribution | publish to crates.io / a private registry; consumers fetch via cargo; render is explicit, **not** a `build.rs` |
-| Targeting | by crate name / path (Rust has no tag system); `mdcast.toml` targets crates |
+| Targeting | by crate name / path (Rust has no tag system) |
 
-```toml
-# mdcast.toml — the Rust workspace's established config host: harness + context
-harnesses = ["dsh"]
-
-[context]
-"repo.name" = "acme-org"
-```
+No Cargo host layout is shown until the Rust hosts are chosen.
 
 The **manifest schema version** lives in the manifest (its shape is open; README §5.4). The **content-package version** is carried separately by the distribution
 (lockstep across ecosystems, per §8). The engine reads the manifest and the markdown; the envelope —
