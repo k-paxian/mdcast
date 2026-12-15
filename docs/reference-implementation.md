@@ -57,7 +57,7 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 | Concern | Example |
 |---|---|
 | Package | `@acme/ai-instructions` on an [npm](https://www.npmjs.com/) registry — public, or self-hosted ([Forgejo](https://forgejo.org/), [JFrog](https://jfrog.com/artifactory/), [Verdaccio](https://verdaccio.org/)) |
-| Repo-state | the `nx.json` plugin configuration, a root host (§5.4, §5.5) |
+| Config | the `nx.json` plugin configuration, a root host (§5.4, §5.5) |
 | Content, local | the `nx` field of `package.json`, `project.json`, or inferred project configuration (package hosts) |
 | Content, root | a standalone `mdcast` file, the `nx.json` plugin configuration, or the root `package.json` `mdcast` field (root hosts) |
 | Packaging | each envelope references the root manifest; the selection rule is open (§5.4) |
@@ -87,6 +87,8 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 ```
 
 Package content sits in package hosts, and root content sits in root hosts. An envelope packages content by reference to the root manifest (§5.4).
+
+Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared.
 The envelope discovers every host and merges them. The engine never walks the tree (§6.3).
 
 #### Rust — cargo / workspaces
@@ -94,7 +96,7 @@ The envelope discovers every host and merges them. The engine never walks the tr
 | Concern | Example |
 |---|---|
 | Package | `acme-instructions` crate on [crates.io](https://crates.io/) or a private registry (e.g. a [Forgejo](https://forgejo.org/) [cargo](https://doc.rust-lang.org/cargo/) registry, sparse index) |
-| Repo-state | open: the Cargo root hosts are not yet chosen (§5.4, §5.5) |
+| Config | open: the Cargo root hosts are not yet chosen (§5.4, §5.5) |
 | Content and packaging | open: the Cargo hosts are not yet chosen (§5.4) |
 | Envelope (discovery) | `cargo metadata` enumerates workspace members and installed crates; the envelope discovers each crate's manifest hosts |
 | Render invocation | `cargo mdcast sync` — the `mdcast` envelope crate ships a `cargo-mdcast` subcommand (the plain binary spelling `mdcast sync` behaves identically); `--check` is the drift gate |

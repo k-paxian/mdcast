@@ -89,11 +89,11 @@ Five claims define the design. Prior art, and how mdcast differs from it, is in
 | **Directive** | A markup instruction to the renderer: an *include*, a *slot*, or an *EJS* expression. |
 | **Render stage** | One pass of mdcast rendering. There are two: **stage 1** (package build) and **stage 2** (consumer render). |
 | **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for the NX ecosystem, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
-| **Manifest** | The data that describes what a repository shares, what each envelope packages, and how the repository renders. It is a logical model, not a file. Its values are written in hosts, discovered and merged (§5.4). It has one solid schema and a schema version. |
-| **Host** | A place where manifest values are written. Root hosts sit at the repository root. Package hosts sit in a package's own metadata, or are inferred from its files. Every host is discovered (§5.4). |
-| **Content** | Entries that declare shared instructions: identity, front matter, targeting, and pointers. Declared locally in a package, or at the root for the whole repository. |
-| **Packaging** | Which content an envelope ships. It references the root manifest and does not copy it. |
-| **Repo-state** | The harnesses a repository renders and the context it supplies. It never ships. |
+| **Manifest** | The container for two intents, config and content. It is a logical model, not a file. Its values are written in hosts, discovered and merged (§5.4). It has one solid schema and a schema version. |
+| **Host** | A place where manifest values are written. A host MAY carry config, content, or both. Root hosts sit at the repository root. Package hosts sit in a package's own metadata or are inferred from its files. |
+| **Config** | The harnesses a repository renders and the context it supplies (§5.5). Config never ships. |
+| **Content** | Entries that declare shared instructions: identity, front matter, targeting, and pointers. Declared locally in a package, or at the root for the whole repository. An envelope ships a selection of content by reference to the root manifest. |
+| **Extension namespace** | A reverse-domain prefix that an envelope or implementation owns, under which it places its own manifest keys (§5.4). |
 | **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. A destination declares a list of harnesses, rendered in parallel. |
 | **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. See [metaharness.tools](https://metaharness.tools/) for the orchestration sense; the harness-optimization sense is out of scope. |
 | **Render** | The act of producing destination output from canonical content + context, for each declared harness. |
@@ -142,7 +142,7 @@ Render: Markdown × Context × Harnesses -> Map<Harness, Markdown>  -- S2 applie
 Gate1 : Markdown -> {pass, fail}                  -- after S1
 Gate2 : Markdown × Inventory × Context -> {pass, fail}  -- after S2
 GateM : Manifest × Package -> {pass, fail}  -- manifest checks (§5.4)
-Merge : Hosts -> Manifest  -- §5.4; total and deterministic
+Merge : Hosts -> Manifest | fail  -- §5.4; fails on an unresolved conflict
 FM    : Entry × Harness -> FrontMatter  -- front matter block (§5.5)
 ```
 
@@ -164,7 +164,7 @@ in the free surfaces of §7.
 - `FM(e, h)` writes the fields that the front matter convention of `h` selects, in the convention's order,
   with values from `e`. A convention that selects no fields yields no block.
 - `Merge(hosts)` gives each key the value from the most local layer that sets it. Within one layer, the
-  envelope orders hosts deterministically (§5.4).
+  envelope's declared order applies. If none applies and two hosts set the key, the merge fails (§5.4).
 
 **Invariants.** These are the test oracle. Property-based tests check them over generated inputs.
 Worked examples are informative.
@@ -190,7 +190,12 @@ Worked examples are informative.
   items share an identity, if a canonical markdown file begins with a front matter block, or if a skill's
   `name` differs from its directory name (Agent Skills specification).
 - **I13 Merge precedence:** Merge(hosts) gives each key the value of the most local layer that sets it.
-  Within one layer, the result depends only on the hosts and their deterministic envelope order.
+  Within one layer, the value comes from the envelope's declared order. Where no order is declared and
+  two hosts in one layer set the key, Merge fails.
+- **I14 Scale invariance:** adding a package to a workspace does not change Merge for any existing package.
+  Adding a root host changes only the root layer.
+- **I15 Input locality:** a package's merged manifest depends only on the root hosts, its own files, and the
+  shipped manifests of its installed dependencies. It does not depend on any other package's local hosts.
 
 **Comparison.** Outputs are compared after normalizing line endings and trailing whitespace on each
 line. No other normalization is permitted.
@@ -292,40 +297,53 @@ each stage. This is what makes the consumer render step **idempotent**.
 
 ### 5.4 The manifest
 
-The **manifest** is the data that describes what a repository shares, what each envelope packages, and how
-the repository renders. It is a logical model with no mandated file. Its values are written in **hosts**.
-An envelope **MUST** discover every host it supports, at every layer, and merge them.
+The **manifest** is a container for two intents: **config** and **content**. It is a logical model with no
+mandated file. Its values are written in **hosts**. A host MAY carry config, content, or both. An envelope
+**MUST** discover every host it supports, at every layer, and merge them.
 
-- **Three intents.**
-  - **Content** declares shared instructions: identity, front matter, targeting, and pointers. A content
-    entry is declared **locally** in a package, or **at the root** for the whole repository.
-  - **Packaging** says which content an envelope ships. An envelope packages content **by reference** to the
-    root manifest. It does not copy the content.
-  - **Repo-state** says which harnesses the repository renders and which context it supplies (§5.5). It
-    never ships.
+- **Config.** Which harnesses the repository renders, and which context it supplies (§5.5). Config never ships.
+- **Content.** Entries that declare shared instructions: identity, front matter, targeting, and pointers. A
+  content entry is declared **locally** in a package, or **at the root** for the whole repository. An envelope
+  ships a selection of content **by reference** to the root manifest. It does not copy the content.
 - **Root hosts.** The root manifest MAY be written in any of these root hosts: a standalone `mdcast` file in
   JSON, TOML, or YAML; the `nx.json` plugin configuration, where the workspace has one; or the `mdcast` field
   of the root `package.json`. The envelope decides which root hosts it supports.
-- **Package hosts.** A package's local content MAY be written in its own metadata or inferred from its files
-  (see inferred configuration, below). The reference implementation names them (`docs/reference-implementation.md`).
+- **Package hosts.** Package-local values MAY be written in a package's own metadata or inferred from its files
+  (see inferred configuration, below). The reference implementation names them.
 - **Discovery.** An envelope **MUST** discover manifests from every host it supports. Discovery **MUST NOT**
   stop at the first host found, and no host shadows another by existing. Discovery is an ecosystem concern
   (§6.3).
+- **Extension namespaces.** An envelope or implementation that adds keys **MUST** place them under a
+  reverse-domain namespace it owns. The core defines no key in a namespace it does not own. An engine
+  **MUST** carry namespaced keys it does not implement through unchanged, and **MUST NOT** interpret them.
+  Agent Plugins uses the same convention for client-specific extensions (Appendix A).
+- **Unknown core keys.** An engine **MUST** fail the gate on a core key it does not define. Core keys are the
+  keys of the manifest schema for its schema version. A manifest whose schema version is newer than the
+  engine supports **MUST** fail the gate.
+- **Extension by addition.** A new host, envelope, content kind, or config key **MUST** be addable without
+  changing the merge rules of §5.0. Merge treats every key the same way.
+- **Independent resolution and root once.** A package resolves its manifest from its own inputs only (I15).
+  The root layer is resolved once per repository and shared by every package. An envelope references root
+  content and never copies it, so adding a package does not change another package's result (I14).
 - **Layers.** Hosts merge in layers, ordered from most global to most local:
   1. root hosts;
   2. inferred package configuration;
   3. package hosts.
 
-  A more local layer overrides a more global one for the same key. Within one layer, the envelope orders
-  hosts, and the order **MUST** be deterministic.
+  A more local layer overrides a more global one for the same key. An override is not a conflict.
+- **Order within a layer.** An envelope MAY declare an order for the hosts of one layer, and it **MUST**
+  document that order. Where it declares none, two hosts in one layer that set the same key **MUST** fail
+  closed. The NX reference declares the order of its own hosts, as Nx's merge does (`docs/reference-implementation.md`).
 - **Inferred configuration.** A package host MAY be inferred from the package's own files, for example by
   scanning its tree. Inference **MUST** be deterministic and **MUST NOT** read files outside the package.
-- **Shared content.** A package reaches content from another package only through the ecosystem's
-  dependency declaration. Local content overrides root content with the same identity, by the layer rule
-  above. Two dependencies that supply the same identity **MUST** fail closed.
-- **Shipped content.** Content ships only when an envelope packages it. Repo-state never ships. An envelope's
-  shipped content is fixed when it is built. A consumer's repo-state **MUST NOT** change it. The consumer's
-  repo-state changes only how that content renders at the consumer (§5.5).
+- **Identity collisions.** A content entry that shares an identity with another entry is an override only when
+  local content overrides root content (the layer rule). Any other identity collision **MUST** fail closed. Two
+  dependencies that supply the same identity are such a collision.
+- **Shared content.** A package reaches content from another package only through the ecosystem's dependency
+  declaration.
+- **Shipped content.** Content ships only when an envelope packages it. Config never ships. An envelope's
+  shipped content is fixed when it is built. A consumer's config **MUST NOT** change it. The consumer's config
+  changes only how that content renders at the consumer (§5.5).
 - **One schema, native serialization.** The manifest **MUST** have **one solid schema**: one canonical shape,
   published and versioned, whichever host carries it. A host MAY use its ecosystem's native serialization
   (for example JSON, TOML, or YAML). Every serialization **MUST** encode the same data model: strings,
@@ -334,7 +352,7 @@ An envelope **MUST** discover every host it supports, at every layer, and merge 
   the published schema.
 - The manifest **MUST** declare its **content** entries — agentsMd, partials, skills, instructions, rules,
   agent personas, guides, decisions — each with an **implementation pointer**; **instruction targeting**
-  rides the entries. Harness and context are repo-state (§5.5), not content.
+  rides the entries. Harness and context are config (§5.5), not content.
 - The manifest **MUST** carry a **schema version**.
 - The validation gate **MUST** check that every manifest **pointer resolves**; a stale entry (e.g. a
   renamed skill) **MUST** fail the gate, not pass through silently.
@@ -353,10 +371,10 @@ Each manifest **entry** captures instruction metadata:
   is the index; the file is the implementation; the discovery pass follows the pointers.
 
 **Open.** The field names, nesting, and value types of the manifest are not yet specified, and neither are
-the keys each host carries. How an envelope selects entries from the merged manifest, by identity, by catalog
-tags, or by explicit listing, is not yet specified. Until these are decided, the requirements in this section
-define the manifest. No schema is normative yet. The requirement that the manifest follow one solid schema
-stands, and that schema is still to be designed.
+the keys each host carries. How an envelope selects content entries, by identity, by catalog tags, or by
+explicit listing, is not yet specified. Until these are decided, the requirements in this section define the
+manifest. No schema is normative yet. The requirement that the manifest follow one solid schema stands, and
+that schema is still to be designed.
 
 Canonical files **MUST** be pure markdown with no front matter, whatever their kind (skill, instruction,
 rule, agent persona, guide). Every front matter field and every catalog tag **MUST** live in the
@@ -369,18 +387,17 @@ vendored third-party content, feeding attribution/license tracking and the trust
 
 **Harnesses are data, not code.**
 
-- **Repo-state intent.** The repo-state intent selects one or more harnesses and supplies context, a map
+- **Config.** The config selects one or more harnesses and supplies context, a map
   from key to string. It is written in root hosts and merged under §5.4. Its shape is open.
 - A harness **MUST** be defined as metadata (YAML) covering its vitals: **front matter conventions,
   destination paths, filename patterns, and harness-specific metadata**.
 - An implementation **MUST** know its supported harnesses upfront; the definitions **MAY** ship with
   the engine.
-- A destination repo **MUST** declare the harnesses it needs, as a non-empty list, in its repo-state
-  intent. The renderer **MUST** emit **only** what the declared harnesses need.
+- A destination repo **MUST** declare the harnesses it needs, as a non-empty list, in its config. The renderer **MUST** emit **only** what the declared harnesses need.
 - Harnesses render **in parallel and independently**. The output for one harness **MUST NOT** depend on
   any other declared harness. Two harnesses **MUST NOT** write the same destination path; the gate
   **MUST** fail if they do (§5.0, I8 and I9).
-- Repo-state values are merged under §5.4. CLI flags **MAY** override the merged value (`--harness`
+- Config values are merged under §5.4. CLI flags **MAY** override the merged value (`--harness`
   replaces the list) or augment its context (`--set` entries land after the merged context, nearest-wins).
 - **Front matter.** A harness's front matter convention selects the fields written into the block, in order.
   `FM(e, h)` (§5.0) produces the block from the entry, serialized as YAML, delimited by `---` lines, and
@@ -538,7 +555,7 @@ Report the result to <!-- slot:project.owner -->.
 
 Its shape, and the host that carries it, are open (§5.4).
 
-**Repo-state intent** of `shop` selects the harnesses `skill-dir` and `agents-md`, and supplies `project.name: shop` and `project.owner: payments-team`. It is written in a root host of `shop` and never ships.
+**Config** of `shop` selects the harnesses `skill-dir` and `agents-md`, and supplies `project.name: shop` and `project.owner: payments-team`. It is written in a root host of `shop` and never ships.
 
 **Harnesses.** `skill-dir` writes `.claude/skills/<name>/SKILL.md` with the front matter fields `name` and `description`. `agents-md` writes `AGENTS.md` with no front matter.
 
@@ -623,6 +640,8 @@ An implementation conforms to mdcast **v0.2.0** if it:
 8. Applies the trust model: semi-trusted context sanity-checked, committed output reviewed (§5.8).
 9. Maps published versions to canonical commits, so a version string found anywhere resolves to
    reviewed source (§5.6).
+10. Keeps the manifest extensible and scalable by construction: extension keys live in reverse-domain
+    namespaces, unknown core keys fail the gate, and resolution is independent per package (§5.4, I14, I15).
 
 Conformance is checked against the invariants in §5.0 and the worked examples, compared after the
 normalization in §5.0. Two conformant implementations rendering the same canonical content, harness,
