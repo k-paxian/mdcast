@@ -331,8 +331,7 @@ mandated file. Its values are written in **hosts**. A host MAY carry config, con
 - **Layers.** Hosts merge in layers, ordered from most global to most local:
   1. root hosts;
   2. inferred package configuration;
-  3. package hosts;
-  4. command-line flags, which are written in no host.
+  3. package hosts.
 
   A more local layer overrides a more global one for the same scalar key. List-valued keys union across
   all layers. An override is not a conflict.
@@ -404,8 +403,10 @@ vendored third-party content, feeding attribution/license tracking and the trust
 - Harnesses render **in parallel and independently**. The output for one harness **MUST NOT** depend on
   any other declared harness. Two harnesses **MUST NOT** write the same destination path; the gate
   **MUST** fail if they do (§5.0, I8 and I9).
-- Config values are merged under §5.4. Command-line flags are the most local layer. `--harness` adds to the
-  harness list, and `--set` adds context entries that win over the merged context for the same key.
+- Config values are merged under §5.4. The `--harness` flag asks for one more harness in this invocation. It adds
+  that harness to the render set and writes to no host, so it cannot conflict with a host. The renderer still
+  emits only what the declared harnesses need, and I9 applies to the combined set. The `--set` flag adds
+  context entries, which win over the merged context for the same key.
 - **Front matter.** A harness's front matter convention selects the fields written into the block, in order.
   `FM(e, h)` (§5.0) produces the block from the entry, serialized as YAML, delimited by `---` lines, and
   followed by one empty line before the body. A convention that selects no fields produces no block.
