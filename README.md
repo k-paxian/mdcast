@@ -309,8 +309,8 @@ mandated file. Its values are written in **hosts**. A host MAY carry config, con
   content entry is declared **locally** in a package, or **at the root** for the whole repository. An envelope
   ships a selection of content **by reference** to the root manifest. It does not copy the content.
 - **Root hosts.** The root manifest MAY be written in any of these root hosts: a standalone `mdcast` file in
-  JSON, TOML, or YAML; the `nx.json` plugin configuration, where the workspace has one; or the `mdcast` field
-  of the root `package.json`. All root hosts form one layer. The envelope decides which root hosts it supports.
+  JSON, TOML, or YAML; the `options` of the mdcast plugin entry in `nx.json`, where the workspace has one, and no other part of
+  `nx.json`; or the `mdcast` field of the root `package.json`. All root hosts form one layer. The envelope decides which root hosts it supports.
 - **Package hosts.** Package-local values MAY be written in a package's own metadata or inferred from its files
   (see inferred configuration, below). The reference implementation names them.
 - **Discovery.** An envelope **MUST** discover manifests from every host it supports. Discovery **MUST NOT**

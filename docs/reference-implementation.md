@@ -57,16 +57,16 @@ a **project graph** (discovery), **project tags** (identity-based targeting), an
 | Concern | Example |
 |---|---|
 | Package | `@acme/ai-instructions` on an [npm](https://www.npmjs.com/) registry — public, or self-hosted ([Forgejo](https://forgejo.org/), [JFrog](https://jfrog.com/artifactory/), [Verdaccio](https://verdaccio.org/)) |
-| Config | the `nx.json` plugin configuration, a root host (§5.4, §5.5) |
+| Config | the `options` of the mdcast plugin entry in `nx.json`, a root host (§5.4, §5.5) |
 | Content, local | the `nx` field of `package.json`, `project.json`, or inferred project configuration (package hosts) |
-| Content, root | a standalone `mdcast` file, the `nx.json` plugin configuration, or the root `package.json` `mdcast` field (root hosts) |
+| Content, root | a standalone `mdcast` file, the `options` of the mdcast plugin entry in `nx.json`, or the root `package.json` `mdcast` field (root hosts) |
 | Packaging | each envelope references the root manifest; the selection rule is open (§5.4) |
 | Targeting | **NX project tags** (`"tags": ["scope:infra"]` in each `project.json`) — identity, not path |
 | Envelope (discovery) | walk the **NX project graph**, the root, and installed dependencies; discover every manifest host and merge them (§5.4) |
 | Render invocation | `nx sync` — the plugin registers a **global sync generator**; or `mdpress sync` directly |
 | Distribution | publish to the npm registry; consumers `npm install`; **lockstep via an NX release group** |
 
-`nx.json`, a root host (illustrative):
+`nx.json`, a root host (illustrative). The mdcast host is the `options` of the mdcast plugin entry, and no other part of `nx.json` is read:
 
 ```json
 {
@@ -88,7 +88,7 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 
 Package content sits in package hosts, and root content sits in root hosts. An envelope packages content by reference to the root manifest (§5.4).
 
-Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared. Root hosts (the standalone mdcast file, the `nx.json` plugin configuration, and the root `package.json` mdcast field) form one layer with no declared order. Their lists union, and a conflicting scalar key among them fails closed.
+Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared. Root hosts (the standalone mdcast file, the mdcast plugin `options` in `nx.json`, and the root `package.json` mdcast field) form one layer with no declared order. Their lists union, and a conflicting scalar key among them fails closed.
 The envelope discovers every host and merges them. The engine never walks the tree (§6.3).
 
 #### Rust — cargo / workspaces
