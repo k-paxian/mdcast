@@ -1,0 +1,6 @@
+{
+  "description": "Include removes exactly one trailing newline, not every trailing newline",
+  "stage": "S1",
+  "invariants": ["I1", "I2"],
+  "gate": "pass"
+}

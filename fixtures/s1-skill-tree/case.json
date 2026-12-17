@@ -1,6 +1,11 @@
 {
   "description": "Skill directory: SKILL.md and references are resolved; assets and scripts are carried byte-for-byte",
   "stage": "S1",
+  "canonical": [
+    "partials/signoff.md",
+    "skills/deploy/SKILL.md",
+    "skills/deploy/references/checklist.md"
+  ],
   "invariants": [
     "I5",
     "I10"

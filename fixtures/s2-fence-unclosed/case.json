@@ -1,0 +1,6 @@
+{
+  "description": "An unclosed fence keeps its slot literal and out of the S2 inventory",
+  "stage": "S2",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

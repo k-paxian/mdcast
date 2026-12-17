@@ -1,0 +1,6 @@
+{
+  "description": "A fence inside a CommonMark block quote protects its directives",
+  "stage": "S1",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

@@ -1,0 +1,6 @@
+{
+  "description": "An empty partial removes its include directive without removing surrounding text",
+  "stage": "S1",
+  "invariants": ["I1", "I2"],
+  "gate": "pass"
+}

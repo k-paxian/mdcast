@@ -1,0 +1,6 @@
+{
+  "description": "Nested includes resolve relative to the package root, not the including partial",
+  "stage": "S1",
+  "invariants": ["I1", "I2", "I5"],
+  "gate": "pass"
+}

@@ -1,0 +1,6 @@
+{
+  "description": "Tilde fences protect all directive families while an outside include resolves",
+  "stage": "S1",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

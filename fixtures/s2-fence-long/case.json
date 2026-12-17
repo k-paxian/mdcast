@@ -1,0 +1,6 @@
+{
+  "description": "A shorter fence cannot expose a slot inside a longer fenced block",
+  "stage": "S2",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

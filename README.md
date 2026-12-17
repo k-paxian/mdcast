@@ -2,111 +2,306 @@
 
 # mdcast
 
-> **mdcast** — the markdown instruction distribution architecture:
-> write instructions once, render them to any harness and any audience, with zero drift.
+> **Write shared instructions once. Publish a version. Render the files each consumer needs.**
 
-**Status: v0.2.0-draft** — a conceptual architecture and specification. Implementation-agnostic:
-this document defines *contracts*, not a tool. Build your own implementation in-house (org or home
-lab), or use a reference one. The spec is deliberately narrow so the idea can keep evolving without
-being held back by implementation detail.
+mdcast is a documented architecture and specification for distributing Markdown instructions to
+AI tools and people. It separates **what the instructions say** from **where they are used** and
+**how each tool expects them to be stored**.
 
-```
-mdcast   ← this document: the concept + the spec (the architecture)
-  └── mdpress   ← a reference CLI / rendering engine (the "press" that strikes the impressions)
-```
+An author maintains shared guidance in one place. Each consuming repository selects a package
+version, supplies its local values, and renders the appropriate instruction files or human-readable
+guides. Generated files identify their source, and re-rendering reveals whether they have drifted.
+
+The design rests on three choices:
+
+- **Transfer the reasoning, not a required product.** Explain the boundaries and tradeoffs so a team
+  can implement the design in-house, adapt an existing tool, or replace its renderer later.
+- **Reuse the infrastructure.** Deliver content through existing package, build, and review systems
+  rather than require a second package ecosystem.
+- **Do mechanical work without inference.** Given declared inputs, building, rendering, and
+  validation are deterministic operations. They need no model calls or token budget.
+
+**Status: v0.3.0-draft.** This is a specification, not an installable tool. The repository contains
+documentation and static fixtures only. The manifest schema is still open (§5.4); the fixtures cover
+part, not all, of the contract. `mdpress` is the name used for a reference renderer in the
+[implementation notes](docs/reference-implementation.md), not a CLI shipped here.
+
+## Reading paths
+
+- **Understand the idea:** read [the problem](#1-the-problem), [the idea](#2-the-idea), and
+  [the benefits and limits](#3-why-mdcast). No implementation knowledge is needed.
+- **Build an implementation:** use the [vocabulary](#4-core-concepts),
+  [normative specification](#5-the-specification), [worked example](#66-worked-example-informative),
+  and [implementation guide](docs/implementation-guide.md).
+- **Explore or contribute:** see the [static fixtures](fixtures/README.md),
+  [ecosystem examples](docs/reference-implementation.md), and [contribution guide](CONTRIBUTING.md).
 
 ---
 
 ## 1. The problem
 
-AI instructions — `AGENTS.md`, skills, hooks, rules, guides — have become load-bearing software.
-They are programs for an LLM: they change behaviour, they carry policy, and when they drift or
-contradict, agents make mistakes. Yet most teams manage them like prose:
+Imagine that a team maintains the same deployment guidance in several repositories. Developers
+read it in a guide; AI tools read it in instruction files and skills. The guidance is shared, but
+project names, owners, filenames, and metadata differ.
 
-- **Copy-paste across repos.** The same convention is hand-copied into every repository; within a
-  year they contradict each other and nobody knows which is current.
-- **Fork-per-harness.** The same instruction is rewritten for Claude Code, Cursor, Copilot,
-  OpenCode, DSH… because each harness wants a different filename, front matter, and folder.
-- **Drift between source and artifact.** The "real" instructions live in one place; the rendered
-  ones live in many; edits to either vanish or silently diverge.
-- **Two audiences, zero reuse.** The same knowledge is needed by agents *and* by people (docs,
-  guides), and it is written twice.
-- **Troubles without traces.** Half the story is code; the other half — the instructions — is
-  managed as sporadic, hand-managed text snapshots. When a deviation or a security breach sits on a
-  node, the instruction state cannot be traced back: which state was in effect there, when it
-  changed, and to which reviewed source it resolves. Runtime behavior — why an agent deviated — is
-  the harness's record, not the instruction layer's.
+Copying the text works until something changes:
+
+- **A policy changes.** Every copy needs an update, and a missed copy keeps the old rule.
+- **A tool uses a different layout.** The team maintains another version of the same guidance just
+  to satisfy that tool's paths and metadata requirements.
+- **A repository needs local details.** A project name or team contact becomes another reason to
+  fork otherwise shared text.
+- **Someone edits a generated file.** The edit may be lost on regeneration, or the file may no
+  longer match the source it claims to represent.
+- **A reviewer asks where an instruction came from.** Without source and version information,
+  answering requires reconstructing its history by hand.
+
+The problem is not Markdown itself. It is the lack of an explicit relationship between **reviewed
+source**, **a distributed version**, and **the files consumers actually read**.
 
 ## 2. The idea
 
-Treat instructions like code, and distribute them like packages:
+**Keep the shared text in one source, distribute it as a versioned package, and derive each
+consumer's files from that package.**
 
-- **One canonical source.** Plain markdown, front-matter-free, versioned, reviewed in git.
-- **Two-stage rendering.** Structure is resolved once at *package build* time; context-dependent
-  values are resolved at *consumer render* time. Each stage only does what it can know.
-- **Harnesses are data.** A harness is a YAML definition (paths, front matter, filename patterns),
-  not code. Adding a harness is a definition, never a migration.
-- **Distribution through native registries.** Instructions ship as versioned packages through the
-  package registries you already run — no new infrastructure, no SaaS, no vendor.
-- **Zero drift by construction.** Rendered output carries attribution; a re-render diff detects any
-  divergence between source and artifact.
+The lifecycle has five steps:
 
-The same canonical markdown renders **to agents** (into a harness's expected layout) and **to people**
-(into docs and guides). Write once; render everywhere.
+1. **Author.** Write plain Markdown. Keep names, descriptions, targeting, and other metadata in a
+   manifest rather than in tool-specific copies of the text.
+2. **Build.** Assemble shared fragments and evaluate any supported build-time template logic. Leave
+   placeholders for values that belong to the consuming repository.
+3. **Distribute.** Publish through the ecosystem's package mechanism. Consumers select and pin a
+   package version, just as they do for a software dependency.
+4. **Render.** Supply local values and select target definitions. The renderer fills the placeholders
+   and produces each target's paths, filenames, and metadata without forking the shared guidance.
+5. **Review and maintain.** Commit the rendered files with source attribution. After an update,
+   re-render and compare; a difference reveals stale output or an edit inside a managed region.
 
 ```mermaid
 flowchart LR
-    SRC["canonical markdown — written once, versioned"] --> R["mdcast render"]
-    R --> AG["agents — any harness"]
-    R --> HU["people — docs and guides"]
+    SRC["Shared Markdown + metadata"] --> BUILD["Package build"]
+    BUILD --> PKG["Versioned package"]
+    PKG --> RENDER["Consumer render"]
+    LOCAL["Local values + target definitions"] --> RENDER
+    RENDER --> AG["AI-tool instruction files"]
+    RENDER --> HU["Human-readable guides"]
 ```
+
+### A small example
+
+An author writes this instruction once:
+
+```markdown
+Before deploying <!-- slot:project.name -->, run its tests.
+```
+
+The `slot` comment marks a value supplied at consumer render time:
+
+| Consumer context | Rendered instruction |
+|---|---|
+| `project.name = shop` | Before deploying shop, run its tests. |
+| `project.name = billing` | Before deploying billing, run its tests. |
+
+The wording is shared; the project name is local. A target definition determines whether the
+instruction appears in an AI tool's file or a human-readable guide. Target-specific metadata is
+added from the manifest, not copied into the source body. The
+[worked example](#66-worked-example-informative) expands this into a complete skill.
+
+### Why two stages?
+
+The package author knows the shared structure. The consumer knows the local context. Resolving each
+at the appropriate stage avoids publishing a separate package for every repository.
+
+| Stage | Resolves | Result |
+|---|---|---|
+| **1 — package build** | Includes of shared fragments and optional EJS template logic | Shared content with consumer slots still present |
+| **2 — consumer render** | Slots, target layouts, and target-specific front matter | Consumer files; no build-time template evaluation |
+
+Consumers receive structurally assembled Markdown. They fill slots and apply target definitions;
+they do not need to resolve the author's includes or run the author's template logic.
 
 ---
 
 ## 3. Why mdcast
 
-Five claims define the design. Prior art, and how mdcast differs from it, is in
-[Appendix A](#appendix-a-prior-art-informative).
+The benefit is not fewer Markdown files. It is **fewer independently maintained versions of the
+same guidance**, with an explicit path from source to output.
 
-1. **One source, derived outputs.** The canonical markdown is the only file people edit. Every
-   rendered file is derived from it, and a re-render diff shows any divergence (§5.7).
-2. **Harnesses are data.** A new harness is a YAML definition, not a migration (§5.5).
-3. **Context stays out of the source.** Slots keep per-consumer values out of canonical content. Stage 1
-   handles build-time structure, and stage 2 handles consumer values (§5.2).
-4. **Readable without tooling.** Canonical files are plain markdown with HTML-comment directives.
-   Forges, editors, and renderers handle them as they are (§5.1).
-5. **A spec, not a product.** The normative core is small and implementation-agnostic. Anyone can
-   implement it, and no vendor sits in the path (§5.0, §7).
+| Who benefits | What becomes easier | Mechanism |
+|---|---|---|
+| Instruction authors | Change shared guidance in one place instead of editing each copy | Canonical Markdown and reusable fragments |
+| Consuming teams | Adopt a reviewed version on their own schedule without hard-coding local details into it | Versioned packages and consumer context |
+| Teams using several AI tools | Keep the same guidance across different file layouts | Target definitions stored as YAML data |
+| Documentation maintainers | Reuse relevant guidance for people and agents | Shared fragments rendered into both kinds of output |
+| Reviewers and maintainers | Identify a file's source and notice unregenerated or hand-edited output | Attribution, traceability, and re-render comparison |
+| Teams operating the workflow | Repeat mechanical generation without model availability, inference latency, or token charges | A deterministic build and render pipeline |
+
+### Why publish an architecture rather than a tool?
+
+A tool gives a team something it can run. A documented architecture gives it a design it can
+understand, evaluate, and implement on its own terms. These are different benefits, not competing
+definitions of value.
+
+Adopting a tool also means accepting its integration choices, release cycle, and maintenance path.
+That can be the right tradeoff. But a team should be able to keep the underlying design when its
+tooling needs change. Keeping the contract outside any one codebase makes those choices explicit
+rather than leaving them to be inferred from an implementation.
+
+mdcast's contribution is therefore not a claim that nobody has generated instruction files before.
+It is a coherent set of decisions about **what is shared, what stays local, when values are
+resolved, and how the result remains traceable**. Those decisions are useful to both people choosing
+a system and agents helping build one.
+
+When AI-assisted implementation makes building locally more practical, a reusable design offers
+another route to adoption: transfer the reasoning instead of requiring adoption of the original
+codebase. A team can start from explicit decisions and expected behavior rather than reconstructing
+the architecture from code or asking a model to invent it again. The value is in the quality of
+those decisions, not in making the implementation difficult to reproduce.
+
+Implementation independence is not maintenance independence. Building or adapting a renderer still
+requires work. It also does not mean that today's implementations are interchangeable: the shared
+manifest schema remains open. The benefit is an explicit basis for choosing, adapting, or replacing
+an implementation—not a promise of a cost-free switch.
+
+### Reuse the infrastructure; define the missing behavior
+
+Markdown instructions are a new kind of package content, not automatically a reason to create a
+new package manager. The design starts by assigning each responsibility to the system that already
+owns it:
+
+| Responsibility | Reuse |
+|---|---|
+| Resolve package versions and transitive dependencies | The consumer ecosystem's package manager and existing pinning or lockfile mechanism |
+| Publish, fetch, authenticate, and verify package artifacts | The chosen registry and its established client and integrity mechanisms |
+| Build artifacts and track build inputs | The existing build system and release workflow |
+| Version and review source and generated changes | Git and the team's existing review process |
+| Complete slots, preserve targeting, and emit attributable instruction files | The instruction-specific rendering contract defined here |
+
+An npm envelope uses npm-compatible packaging and the consumer's existing package manager. A Cargo
+envelope uses Cargo's package machinery. The instruction manifest describes content and rendering;
+it is not a competing authority for package versions or dependency resolution. There is no need
+for a parallel mdcast package graph or a second dependency lockfile for the same packages.
+
+Keep **dependency state** separate from **rendered-output state**. A native lockfile answers which
+package artifacts were selected. Attribution, slot inventory, and output ownership answer how those
+artifacts became consumer files. Rendering may need that additional metadata; it does not need to
+resolve the dependencies again.
+
+A package lock also does not make arbitrary rendering deterministic. Exact packages are one input;
+build facts, local context, target definitions, and renderer behavior still need explicit rules.
+Reuse the established guarantee, then specify the missing one—do not claim either replaces the other.
+
+This boundary reduces the amount of infrastructure a renderer must own and a team must integrate.
+The tradeoff is ecosystem-specific envelopes rather than one universal installer. Native tooling's
+availability, trust model, and limitations still matter; reuse is a design discipline, not a claim
+that every existing system already solves every instruction-specific concern.
+
+### The judgment behind the design
+
+| Choice | Reason | Tradeoff or boundary |
+|---|---|---|
+| Separate shared text from target metadata | A change in file layout should not require rewriting the guidance | The manifest and source pointers must stay aligned; existing skills may need an authoring conversion |
+| Separate package build from consumer render | Resolve shared structure once and local values where they are known | Two stages need a clear package boundary and a carried slot inventory |
+| Keep discovery out of the engine | Workspace conventions should not become rendering rules | Each ecosystem still needs an integration layer |
+| Describe target layouts as data | Paths and metadata mappings should be inspectable without reading renderer code | A mapping cannot create a capability the target does not support; scoping still has to be preserved |
+| Reuse package, build, and review infrastructure | Add instruction-specific rendering without introducing a parallel dependency-management stack | Ecosystems need integration envelopes; native tooling's trust model and limits still apply |
+| Use deterministic tooling for mechanical transformations | Avoid repeated inference for decisions already captured in the contract | Authors still need judgment; missing inputs produce diagnostics rather than guessed values |
+| Make generated output attributable and reviewable | A reader should be able to connect an instruction to its source and version | More generated files and metadata are maintained; provenance does not prove instruction quality |
+
+These reasons matter more than the particular reference tool. A precise contract lets an
+implementation change while preserving the decisions that made the system worth adopting.
+
+### No model calls in the rendering pipeline
+
+AI can help write the guidance, evaluate its design, or build a renderer. None of those uses makes
+an LLM a required component of package build or consumer render. Given the declared inputs, an
+ordinary program expands includes, fills slots, writes target files, and reports validation failures.
+It does not need an agent session to decide what each directive means.
+
+**Use judgment to establish the rules; use deterministic tooling to apply them.** A missing value
+stays unresolved and fails its gate instead of triggering a model call to invent an answer.
+
+This is the precise sense in which rendering can be **tokenless**: the core pipeline spends no
+inference tokens. Authoring with AI is optional, and a consuming agent still spends context tokens
+when it reads the resulting instructions. Package downloads, build execution, and maintenance also
+retain their ordinary costs. Optional context providers have their own costs; they are not needed
+to turn supplied values into output.
+
+The adoption argument is therefore **a thought-through design, minimal new dependencies, and no
+required inference in the repeated workflow**. It is not zero maintenance, zero context cost, or a
+guarantee that every team should build its own implementation.
+
+### What the design does—and does not—promise
+
+- **Drift is detectable, not impossible.** A consumer's re-render comparison detects differences
+  from the expected managed output. It does not stop someone editing a file or ensure that a
+  consumer adopts a newer package version.
+- **Shared wording does not guarantee correct behavior.** The instructions still need review.
+  mdcast records their provenance; it does not prove that they are safe, correct, or followed by an
+  AI tool. Runtime behavior remains the tool's responsibility.
+- **Common source does not mean identical output.** Local values, selected entries, target metadata,
+  and file layouts can differ. The shared guidance does not need to be copied and maintained again.
+- **No mdcast-specific service is required.** Distribution can use existing package infrastructure
+  or Git. A team still needs a renderer and integration with its own workflow; this repository
+  specifies those contracts rather than supplying a finished product.
+- **Fewer new dependencies does not mean no dependencies.** Reuse existing infrastructure and
+  suitable libraries where they fit. The aim is to avoid unnecessary new services, package systems,
+  and inference requirements—not to replace established components with unmaintained local copies.
+
+mdcast is most useful when guidance is shared across repositories, tools, or audiences. For one
+small instruction file with no shared consumers, maintaining it directly may be simpler.
+
+Package registries handle delivery; AI tools define the files they read. mdcast explains and
+specifies the rendering and provenance contract between them.
+[Appendix A](#appendix-a-prior-art-informative) places that design alongside related tools and
+standards. Their existence is useful context, not a requirement for mdcast to invent a different
+mechanism for every step.
 
 ---
 
 ## 4. Core concepts
 
+This vocabulary is a reference for the specification. The overview above does not require learning
+every term first.
+
 | Term | Meaning |
 |---|---|
-| **Canonical content** | The authoritative, front-matter-free markdown source, held in a canonical repo and versioned. |
-| **Fragment** | One unit of canonical markdown (an instruction, a skill, a hook, a guide section). Fragments are reusable across render targets. |
-| **Directive** | A markup instruction to the renderer: an *include*, a *slot*, or an *EJS* expression. |
-| **Render stage** | One pass of mdcast rendering. There are two: **stage 1** (package build) and **stage 2** (consumer render). |
-| **Envelope** | The ecosystem-centric wrapper around packaging and delivery — an npm package for the NX ecosystem, a crate for Rust, etc. It knows how to enumerate projects regardless of repo layout, and the discovery phase of the manifest sits inside the envelope (§6.3). The truly versioned artifact: consumers resolve and pin envelope versions, not the canonical markdown. |
-| **Manifest** | The container for two intents, config and content. It is a logical model, not a file. Its values are written in hosts, discovered and merged (§5.4). It has one solid schema and a schema version. |
-| **Host** | A place where manifest values are written. Root hosts sit at the root and MAY carry config and content. Package hosts sit in a package's own metadata or are inferred from its files, and carry content only. |
-| **Root** | The top directory of the workspace that owns the repository's workspace config. For a single-repo workspace, it is the repository root. |
-| **Config** | The harnesses a repository renders and the context it supplies (§5.5). Config is written only in root hosts, and never ships. |
-| **Content** | Entries that declare shared instructions: identity, front matter, targeting, and pointers. Declared locally in a package, or at the root for the whole repository. An envelope ships content by referencing one or more manifests. |
-| **Extension namespace** | A reverse-domain prefix that an envelope or implementation owns, under which it places its own manifest keys (§5.4). |
-| **Harness** | A rendering target defined as data (YAML): its paths, front matter, filename patterns. A destination declares a list of harnesses, rendered in parallel. |
-| **Meta-harness** | The orchestration layer *above* harnesses (cross-repo coordination, session memory, policy). A catalog target class, reserved. See [metaharness.tools](https://metaharness.tools/) for the orchestration sense; the harness-optimization sense is out of scope. |
-| **Render** | The act of producing destination output from canonical content + context, for each declared harness. |
-| **Enriched context** | The composite of build-time facts and consumer-side providers used to resolve slots at stage 2. |
+| **Canonical content** | The authoritative Markdown source: versioned, reviewed, and free of front matter. |
+| **Fragment** | A reusable unit of canonical content, such as an instruction, skill, or guide section. |
+| **Directive** | An instruction to the renderer embedded in the source: an include, a slot, or an EJS expression. |
+| **Manifest** | The versioned logical model for config and content. It is assembled from hosts, not tied to one file format (§5.4). Its schema is still open in this draft. |
+| **Content** | Manifest entries that identify fragments and declare their metadata, targeting, and source-file pointers. |
+| **Config** | A consuming repository's selected harnesses and supplied context. It lives in root hosts and is not shipped with content. |
+| **Host** | A place where manifest values are written. Root hosts carry config and/or content; package hosts carry content only. Package hosts can also be inferred from package files. |
+| **Root** | The directory that owns the workspace configuration; the repository root for a single-repository workspace. |
+| **Context** | A map of string values supplied by the consumer for slot resolution. |
+| **Build facts** | String values fixed at package build time, available to stage 1 and carried into enriched context. |
+| **Include map** | An immutable map of package-root-relative paths to partial text or an unavailability reason, supplied by the envelope. |
+| **Limits** | Explicit bounds on include expansion and stage 1 output. They are part of the build inputs. |
+| **Enriched context** | Build facts combined with consumer context for stage 2. A build fact takes precedence over a consumer value for the same key. |
+| **Harness** | A rendering target defined in YAML: destination paths, filename patterns, front matter conventions, and target-specific metadata. |
+| **Front matter** | A metadata block at the top of a Markdown file. When a target requires it, the renderer produces it from the manifest entry. |
+| **Render stage** | One of two phases: stage 1 assembles package content; stage 2 produces consumer output. |
+| **Render** | Producing output from canonical content and context for each declared harness. |
+| **Inventory** | The set of active slot keys in stage 1 output, excluding slots inside code fences. |
+| **Gate** | A validation step that rejects an incomplete or invalid result. Rendering preserves unresolved directives; the appropriate gate reports failure. |
+| **Engine** | The implementation that processes Markdown and manifests. It does not discover projects or manifest hosts. |
+| **Envelope** | The native package and ecosystem-specific integration used to discover and deliver content. Consumers resolve and pin its package version (§6.3). |
+| **Extension namespace** | An implementation-owned reverse-domain prefix for additional manifest keys (§5.4). |
+
+**Meta-harness** is a reserved target class for orchestration above individual tools, such as
+cross-repository coordination or session memory (§5.5). It is not needed to understand or implement
+the basic rendering flow. See [metaharness.tools](https://metaharness.tools/) for that orchestration
+sense of the term.
 
 ---
 
 ## 5. The specification
 
-Conformance language: **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, **MAY** are to be read as
-in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), as updated by [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174). A conformant implementation is one whose *normative core* (§5) behaves as specified (§9). Everything
-outside §5 is informative.
+Conformance language: **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** have the meanings
+defined by [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and
+[RFC 8174](https://www.rfc-editor.org/rfc/rfc8174). Section 5 defines the normative contract;
+everything outside it is informative. Section 9 summarizes the requirements but does not add to them.
 
 ### 5.0 Normative core in formal notation
 
@@ -119,48 +314,71 @@ and the prose disagree, this section governs.
 directive = include | slot | ejs ;
 include   = "<!-- include:" path " -->" ;
 slot      = "<!-- slot:" key " -->" ;
-ejs       = "<%" [ "=" ] expr "%>" ;
+ejs       = "<%" [ "=" | "-" ] expr "%>" ;
 path      = ? any text without " -->" ? ;
-key       = ? dotted identifier, segments of letters, digits, and "_" ? ;
+key       = segment { "." segment } ;
+segment   = ? one or more ASCII letters, digits, or "_" ? ;
 expr      = ? any text without "%>", evaluated with EJS semantics ? ;
 ```
 
 **Signatures:**
 
 ```
-Markdown   = plain markdown text without front matter
+Markdown   = Markdown text; canonical source bodies have no front matter (§5.4)
 Context    = map from key to string value, supplied by the consumer and by config (§5.4)
 BuildFacts = map from key to string value, fixed when the package is built
+Includes   = immutable map from package-relative path to Markdown or an unavailability reason
+Limits     = maximum include depth, expansion count, and UTF-8 output bytes per canonical file
 Harnesses  = non-empty list of harness definitions (§5.5)
 Inventory  = set of keys of slot directives outside code fences in S1 output
 Entry      = one manifest item (§5.4)
 Hosts      = list of host values, each tagged with its layer (§5.4)
-Package    = output of S1
+Result     = rendered Markdown (.text) and ordered diagnostics (.diagnostics)
+Destination = assembled files (destination path -> bytes) and render diagnostics
+Package    = stage 1 files, build facts, limits, and the original slot inventory
 
-S1    : Markdown × BuildFacts -> Package          -- resolves include and ejs; keeps slot directives
-S2    : Markdown × Context × Harness -> Markdown  -- resolves slot directives for one harness
-Render: Markdown × Context × Harnesses -> Map<Harness, Markdown>  -- S2 applied to each harness
-Gate1 : Markdown -> {pass, fail}                  -- after S1
-Gate2 : Harnesses × Map<Harness, Markdown> × Inventory × Context -> {pass, fail}  -- after S2, over all harnesses
+S1    : Markdown × Includes × BuildFacts × Limits -> Result
+S2    : Markdown × Context × Harness -> Result
+Render: Markdown × Context × Harnesses -> Map<Harness, Result>
+Gate1 : Result -> {pass, fail}
+Gate2 : Harnesses × Map<Harness, Destination> × Inventory × Context -> {pass, fail}
 GateM : Manifest × Package -> {pass, fail}  -- manifest checks (§5.4)
 Merge : Hosts -> Manifest | fail  -- §5.4; fails on an unresolved conflict
 FM    : Entry × Harness -> FrontMatter  -- front matter block (§5.5)
 ```
 
-S2 accepts any markdown, so re-rendering is defined. Both gates run as stated in §5.3.
+These signatures describe one content body. S1 and S2 return its text and diagnostics; Render
+applies S2 independently for each harness. File assembly then applies harness paths, front matter,
+attribution, and traceability to produce each Destination. Gate2 scans those complete files and
+their diagnostics as well as checking the original inventory. Re-rendering the body does not append
+another front matter block or another attribution marker.
 
 **Semantics.** These rules define the output. Every conformant engine computes the same text, except
 in the free surfaces of §7.
 
-- `include(path)` is replaced by the partial's content, with these rules applied to that content
-  recursively. One trailing newline of the partial is removed before substitution.
-- `ejs(expr)` is replaced by the result of evaluating `expr` in S1, with `BuildFacts` in scope. For
-  `<%= expr %>`, the value is inserted as text. Other forms follow EJS semantics. If evaluation fails,
-  the directive is kept verbatim. EJS is an optional family (§5.1): an engine that does not implement
-  it keeps every `ejs` directive verbatim, which makes Gate1 fail.
-- `slot(key)` is replaced in S2 by `Context[key]` if the key is defined. Otherwise the directive is
-  kept verbatim.
-- Any directive inside a code fence is never replaced.
+- S1 expands includes first, in source order, depth first. `include(path)` reads only from `Includes`;
+  paths remain relative to the package root at every nesting level. Remove exactly one trailing
+  line-ending sequence (LF, CRLF, or CR) from the expanded partial before substitution. Missing or
+  rejected paths, cycles, and limit violations leave the failing directive verbatim and record a
+  diagnostic. §5.1 defines path and limit rules.
+- S1 then evaluates the assembled document as one EJS template, with `BuildFacts` in scope. `<% … %>`
+  executes template logic; `<%= … %>` emits EJS-escaped text; `<%- … %>` emits unescaped text.
+  EJS-produced text is not evaluated again and cannot trigger another include pass. If evaluation
+  fails, keep the entire pre-EJS document and record a diagnostic for each active EJS directive.
+  An engine without EJS support leaves those directives verbatim. §5.1 defines the input contract.
+- S1 does not substitute slots. Slots in content retained by template logic survive unchanged.
+- S2 locates slots and code fences in its input once, then replaces each active `slot(key)` with the
+  corresponding literal string from `Context`. An empty string is a defined value. A missing or
+  unsafe value leaves the directive verbatim and records a diagnostic. Inserted strings are not
+  scanned for further substitutions during that render. Active include/EJS directives in S2 input
+  are retained and recorded as failures, not evaluated.
+- Code-fence contents are opaque. Regions protected in the original source or an included partial
+  remain protected throughout S1; any additional fences in the assembled document are protected
+  before EJS evaluation. Template logic that would remove, duplicate, or modify a protected region
+  is an evaluation failure. S2 preserves its input's protected regions. Gates parse the resulting
+  text afresh, so directives exposed or assembled by substitutions are still detected.
+- Code fences follow the fenced-code-block rules of CommonMark **0.31.2**, including container
+  blocks, tilde fences, fence lengths, and unclosed fences.
 - `S1` and `S2` apply to each file of the canonical markdown set (§5.1). Other files are unchanged.
 - `FM(e, h)` writes the fields that the front matter convention of `h` selects, in the convention's order,
   with values from `e`. A convention that selects no fields yields no block.
@@ -174,16 +392,25 @@ in the free surfaces of §7.
 generated inputs. The fixtures in this repository stay static (fixtures/README.md).
 Worked examples are informative.
 
-- **I1 Determinism:** S1(x, f) = S1(x, f), and S2(m, c, h) = S2(m, c, h).
-- **I2 Stage separability:** S1 takes only BuildFacts and the Markdown. It takes no Context and no Harness.
-- **I3 Fence literalness:** a directive inside a code fence appears unchanged in S1(x) and in S2 output.
-- **I4 Pass-through:** an unresolved directive appears verbatim in the output.
-- **I5 Slot preservation:** S1 keeps every slot directive outside code fences. A slot in an included
-  partial survives S1.
-- **I6 Fixed point:** S2(S2(m, c, h), c, h) = S2(m, c, h).
-- **I7 Gate soundness:** Gate1(S1(x, f)) = fail if an include or ejs directive remains outside a code
-  fence. Gate2(H, Render(m, c, H), i, c) = fail if a slot directive remains outside a code fence, or if a key
-  in Inventory i is absent from c.
+- **I1 Determinism:** with conforming inputs and a fixed optional-family capability,
+  S1(x, p, f, l) = S1(x, p, f, l), and S2(m, c, h) = S2(m, c, h). Include content and limits are inputs,
+  not ambient state. EJS templates obey the deterministic-input contract in §5.1.
+- **I2 Stage separability:** S1 takes Markdown, an immutable include map, build facts, and limits.
+  It takes no consumer Context and no Harness.
+- **I3 Fence literalness:** directives inside protected code-fence regions are never processed.
+  Protected text is retained once, in source order, unchanged except for an included partial's
+  final line-ending removal under the include rule.
+- **I4 Pass-through:** a failed resolution retains the directive verbatim in that pass's output;
+  failed EJS evaluation retains the whole pre-EJS document. Later template selection can omit
+  unfenced text, but cannot erase an earlier failure diagnostic.
+- **I5 Slot preservation:** S1 never resolves a slot. Slots in retained content, including included
+  partials, remain verbatim. Template logic can omit unfenced content; that is not slot resolution.
+- **I6 Admitted fixed point:** if Gate2 passes for a render, then for every harness h,
+  S2(S2(m, c, h).text, c, h).text = S2(m, c, h).text. No fixed point is promised for rejected output.
+- **I7 Gate soundness:** Gate1 fails on a stage 1 failure diagnostic or an active include/EJS
+  directive in its output; deferred slots are allowed. Gate2 fails on a failure diagnostic, any active
+  include/EJS/slot directive in destination output, any original inventory key absent from context,
+  unsafe interpolated values, or a destination-path collision (§5.3, §5.8).
 - **I8 Harness isolation:** Render(m, c, H)[h] = Render(m, c, [h])[h] for every h in H. A harness's
   output does not depend on the other harnesses declared with it.
 - **I9 Path disjointness:** no two harnesses in H write the same destination path. Gate2 fails
@@ -205,8 +432,10 @@ Worked examples are informative.
   its own files, and the shipped manifests of its installed dependencies. It does not depend on any other package's
   local hosts.
 
-**Comparison.** Outputs are compared after normalizing line endings and trailing whitespace on each
-line. No other normalization is permitted.
+**Comparison.** Canonical Markdown is compared after converting CRLF and CR to LF and removing
+trailing ASCII spaces and tabs from each line. Blank lines, leading whitespace, and the presence or
+absence of the final newline remain significant. No other normalization is permitted. Files outside
+the canonical Markdown set are compared as raw bytes (I10).
 
 ### 5.1 Canonical content and directives
 
@@ -230,18 +459,52 @@ properties (§6.4).
 
 **[EJS](https://ejs.co/) directives** — template logic:
 
-- `<% … %>` expressions (conditionals, loops, evaluation), processed as a **separate pass**. EJS is
+- `<% … %>` template logic, `<%= … %>` escaped output, and `<%- … %>` unescaped output, processed as
+  a **separate pass** after include expansion. EJS is
   structural and resolves at **stage 1**. EJS is an **optional family**: an engine that does not
   implement it **MUST** keep every EJS directive verbatim and fail the gate (Gate1), so a package
-  that uses EJS renders only on an engine that supports it (§5.0).
+  that uses active EJS renders successfully only on an engine that supports it (§5.0).
+
+This family defines the three tag forms shown above, with plain `%>` closing delimiters. Custom
+delimiters, EJS comment/literal-open tags, and whitespace-trimming tag forms are outside this profile.
+If encountered outside protected code fences, they **MUST** leave the pre-EJS document unchanged
+and make Gate1 fail, rather than being silently interpreted according to a library-specific option.
+
+**EJS input contract.** Canonical EJS templates **MUST** be deterministic functions of the assembled
+source and declared build facts. They **MUST NOT** read time, randomness, the environment, the
+filesystem, the network, or other ambient state. Supply such information explicitly as build facts
+instead. A template with undeclared dependencies is non-conforming input; I1 does not promise
+reproducibility for it. This is an authoring requirement, not a claim that an EJS library is a
+sandbox. Canonical template code remains trusted build-time code (§5.8).
+
+`<%=` follows EJS's standard XML escaping (`&`, `<`, `>`, `"`, and `'`); `<%-` does not escape the
+value. For example, `<%= "<tag>&" %>` produces `&lt;tag&gt;&amp;`, while `<%- "<tag>&" %>` produces
+`<tag>&`. Engines **MUST NOT** silently substitute a different escaping convention.
 
 Rendering rules:
 
 - Directives inside **code fences MUST remain literal** — a fenced block is content, not a directive.
-- The HTML-comment family **MUST** be invisible in any conformant markdown renderer (the transparency
-  invariant). EJS is not transparent by design; it is resolved away at stage 1 and **MUST NOT**
-  appear in shipped package content except as a pass-through hole (§5.3).
-- Include paths are relative to the package root.
+- Unresolved include and slot directives **MUST** retain their HTML-comment syntax. Ordinary
+  Markdown views hide comments; code examples can show them literally. EJS is visible template
+  syntax. Active EJS **MUST NOT** remain in an admitted package; fenced EJS examples stay literal.
+- Include paths **MUST** be normalized, package-root-relative POSIX paths. Absolute paths,
+  backslashes, colons, empty path segments, and `.` or `..` segments are rejected; no URL decoding
+  or path normalization can turn a rejected path into an accepted one.
+- The envelope **MUST** construct an immutable include map from UTF-8 files whose resolved paths
+  remain inside the package root, including after symlink resolution. It **MUST NOT** expose
+  outside-package content through that map. Missing, invalidly encoded, or rejected entries are
+  unavailable; an include that names one remains literal, with a failure diagnostic.
+- The engine **MUST** detect include cycles on the active expansion stack. Reusing a partial in
+  separate branches is allowed. The engine never performs filesystem lookup itself.
+- Include depth, expansion count, and output-byte limits **MUST** be explicit stage 1 inputs. Defaults
+  are depth **32**, **1,024** include attempts, and **1,048,576** UTF-8 output bytes per canonical file.
+  Each limit **MUST** be a positive integer; invalid limits retain the input and fail Gate1.
+  Depth counts active include directives; attempts are counted in depth-first source order. A
+  rejected attempt is counted too. An include that would exceed a limit remains verbatim. An
+  oversized input is retained unchanged with a failure diagnostic. EJS output beyond the byte limit
+  is an evaluation failure. Configured limits are recorded with the built package; implementations
+  **MUST NOT** silently change them. A separate runtime resource failure fails the build rather than
+  producing a successful artifact with different semantics.
 - The canonical markdown set is the set of files named by manifest entries, plus `references/**/*.md`
   inside a skill directory. Every other file, including `scripts/` and `assets/`, is carried
   byte-for-byte, and no directive is resolved in it (I10).
@@ -253,12 +516,12 @@ Rendering rules:
 Rendering happens **twice**, split by what is knowable when:
 
 - **Stage 1 — package build.** The canonical repo's pipeline resolves **includes** and **EJS**
-  (structural resolution). **Slotted islands are left intact.** The output of stage 1 is what ships
-  in the package.
+  (structural resolution), using the immutable include map and recorded limits. **Slots are not
+  substituted.** Slots in content retained by template logic are what ship in the package.
 - **Stage 2 — consumer render.** At the destination, the renderer runs again over the installed
-  content with an **enriched context** — build-time facts embedded in the package, augmented by
-  consumer-side providers (repo, workspace tooling), where a build-time fact wins over a provider for the same key — resolving **slotted islands** into final output
-  **for each declared harness**.
+  content with **enriched context**: package build facts combined with values from consumer
+  providers. Build facts win when both supply a key. The renderer fills slots and produces output
+  for each declared harness.
 
 The split is by knowability: includes and template logic are content structure, fixed at build time;
 slots carry context-dependent data knowable only at consumption. A consumer receives structurally resolved,
@@ -282,26 +545,54 @@ flowchart TD
 An implementation **MUST** keep the two stages separable: stage 1 output **MUST** be renderable
 independently of any consumer context.
 
+The package **MUST** carry its build facts, stage 1 limits, and the slot inventory derived from the
+completed stage 1 files, outside code fences. Stage 2 **MUST** use that original inventory, including
+on a second render; it **MUST NOT** reconstruct the inventory from substituted output. Slot values
+are literal text, not recursive templates. If a value or a boundary between values creates an
+active directive, Gate2 rejects the output rather than expanding it again.
+
+For example, with input `<!-- slot:a -->` and context `a = "<!-- slot:b -->"`, `b = "done"`, one
+render produces `<!-- slot:b -->`, not `done`. Gate2 rejects that active slot. A second render might
+change the rejected text; that is why I6 applies only to accepted output.
+
 ### 5.3 Fault tolerance and validation
 
 Rendering **MUST** be fault-tolerant, like HTML passing unknown markup through rather than erroring:
 
-- Unresolved slot keys, includes, and EJS expressions **MUST** pass through as-is at whatever stage
-  meets them. The renderer **MUST NOT** fail on content it does not recognize.
-- Directives **MUST** survive in the output, so rendered markdown stays valid and the HTML-comment
-  family stays transparent. A partial context **SHOULD** still yield a mostly complete document.
+- A resolution pass **MUST** retain directives it cannot resolve verbatim, rather than guessing a
+  value or silently replacing them with empty text. Failed EJS evaluation retains its complete
+  input document. The renderer **MUST NOT** fail merely because it encounters unknown content.
+- Later template selection can omit unfenced text, but failure diagnostics survive that selection
+  (I4). Retained directives **MUST** keep their original spelling. A partial context **SHOULD** still
+  yield a mostly complete diagnostic preview, not an accepted incomplete artifact.
 
 Because pass-through can hide holes, **detection is separated from rendering**:
 
-- The renderer **MUST** log a warning for every unresolved directive.
-- A **validation gate** **MUST** fail on unresolved directives. Fail-closed discipline lives at the
-  **gate**, not in the renderer. The gate **MUST** run at every rendering phase (stage 1 and stage 2),
-  checked against the slot inventory the package carries.
-- An **explain mode** **MUST** report, for every unresolved directive, the **stage that left it
-  unresolved** and the **context present at that stage**.
+- The renderer **MUST** record a diagnostic and emit a warning for every directive it cannot resolve
+  at the current stage. S1 slots are deliberately deferred; they are not failures or warning cases.
+- **Gate1** **MUST** fail if include expansion or EJS evaluation recorded a failure, even if later
+  template logic removes the failing text. It also fails if an include or EJS directive remains
+  outside code fences. Slots alone do not make Gate1 fail.
+- **Gate2** **MUST** fail if a render recorded a failure; if an include, EJS, or slot directive remains
+  outside code fences in any complete destination file; if an original inventory key is absent from
+  enriched context; if an interpolated value fails §5.8; or if destination paths collide. It checks
+  output after substitution and after target metadata is added, not just the supplied values.
+- A consumer command **MUST NOT** install output or report success when a required gate fails.
+  Failed rendered text **MAY** be exposed as a diagnostic preview, clearly marked as unaccepted.
+- A package build **MUST NOT** publish content when Gate1 or GateM fails. Successful consumer
+  output **MUST** come from a package admitted by both gates. S2 can process arbitrary Markdown
+  for previews, but that does not bypass package admission or Gate2.
+- **Explain mode** **MUST** identify the stage, source path, directive kind, and reason for each
+  failure; directive kind is omitted for failures not tied to a directive. It **MUST** identify the
+  context keys present and their provenance: package build facts
+  or a consumer provider. Values **MUST** be redacted; raw context values and environment dumps
+  **MUST NOT** appear in warnings or explain output. Untrusted diagnostic text **MUST** be escaped
+  so it cannot emit terminal controls. Missing provenance is reported as unknown, not invented.
+  Use stable error classifications rather than forwarding exception text that may contain values.
 
-Rendering **MUST** be deterministic: the same content and the same context yield the same output at
-each stage. This is what makes the consumer render step **idempotent**.
+Determinism means that identical conforming inputs produce identical results. Idempotence is a
+separate property: accepted S2 output has no active directives left to resolve, so a second slot
+pass leaves it unchanged (I6). Rejected intermediate output need not be idempotent.
 
 ### 5.4 The manifest
 
@@ -361,8 +652,10 @@ fail closed.
 - **Shipped content.** Content ships only when an envelope references it. Config never ships. An envelope's shipped
   content is fixed when it is built. A consumer's config **MUST NOT** change it. The consumer's config changes only
   how that content renders at the consumer (§5.5).
-- **One schema, native serialization.** The manifest **MUST** have **one solid schema**: one canonical shape,
-  published and versioned, whichever host carries it. A host MAY use its ecosystem's native serialization
+- **One shared schema, native serialization.** Portable manifests **MUST** use one canonical,
+  published, versioned schema, whichever host carries them. Until that schema is adopted,
+  provisional implementations follow the **Open** rule below and cannot claim manifest portability.
+  A host MAY use its ecosystem's native serialization
   (for example JSON, TOML, or YAML). Every serialization **MUST** encode the same data model: strings,
   booleans, numbers, arrays, and tables. Dates, YAML anchors, and other types outside that model **MUST NOT**
   appear. An ecosystem **MUST NOT** invent a different shape. Implementations MAY derive typed bindings from
@@ -387,10 +680,15 @@ Each manifest **entry** captures instruction metadata:
 - a **pointer to the local markdown file** where the instruction implementation lives. The manifest
   is the index; the file is the implementation; the discovery pass follows the pointers.
 
-**Open.** The field names, nesting, and value types of the manifest are not yet specified, and neither are
-the keys each host carries. How an envelope names the manifests it references is envelope-native and not specified here. Until these are decided, the requirements in this section define the
-manifest. No schema is normative yet. The requirement that the manifest follow one solid schema stands, and
-that schema is still to be designed.
+**Open.** Field names, nesting, value types, and the keys each host carries are not yet specified.
+How an envelope names the manifests it references is envelope-native. This section defines the
+logical requirements, but no serialized schema is normative in this draft.
+
+Implementations **MAY** use a provisional, explicitly versioned schema while that work is open.
+They **MUST** label it as implementation-specific and **MUST NOT** claim cross-implementation
+manifest interoperability on that basis. A published shared schema, not an ecosystem example,
+will establish that interoperability. Rendering conformance claims **MUST** state the spec version,
+supported optional families, and provisional schema identifier where applicable.
 
 Canonical files **MUST** be pure markdown with no front matter, whatever their kind (skill, instruction,
 rule, agent persona, guide). Every front matter field and every catalog tag **MUST** live in the
@@ -463,11 +761,23 @@ to plain headings when folded into a root file are a known failure mode of forma
 ### 5.8 Trust model
 
 - **Canonical content is trusted**: org-owned, git-reviewed, published under version control.
-- **Context providers are semi-trusted**: slot values from repo-local files or tool data are
-  interpolated into instructions that agents then follow. The gate **MUST** sanity-check interpolated
-  values (rejecting control characters and hidden Unicode).
-- **Committed rendered output is itself a security property**: everything that lands in agent context
-  passes git review before it can run.
+- **Context providers are semi-trusted.** Before interpolation, the renderer **MUST** validate every
+  used slot value, including values supplied by build facts. A value **MUST** be a string. Reject
+  C0 controls (U+0000–U+001F) except TAB (U+0009), LF (U+000A), and CR immediately followed by LF;
+  reject DEL and C1 controls (U+007F–U+009F). Reject code points with the Unicode **16.0**
+  `Default_Ignorable_Code_Point` property. This fixes the meaning of hidden Unicode independently
+  of the implementation's Unicode library version. A rejected value leaves the slot verbatim,
+  records a failure, and makes Gate2 fail; it is not silently stripped or normalized.
+- **Unicode text is not rejected merely for being non-ASCII.** The rule above permits ordinary
+  multilingual text. It deliberately rejects formatting and joiner/variation sequences that use a
+  prohibited code point, including some emoji sequences. Empty strings, tabs, and multiline values
+  that satisfy the rule are allowed. Character validation does not establish that the text is safe
+  or appropriate instruction content; review remains necessary.
+- **Diagnostics do not disclose context values.** Key names and provenance explain resolution;
+  values stay redacted (§5.3). The same rule applies to build facts used in a failing template.
+- **Committed managed output is reviewable.** Source attribution and committed diffs let reviewers
+  inspect the instructions mdcast produces. They do not describe every other input an AI tool
+  receives or prove that the tool follows the instructions.
 - **Shipped engine binaries are verified.** An envelope that bundles the engine **MUST** carry
   checksums (e.g. `SHA256SUMS`); the consumer **MUST** verify them before every render.
 - Engine binaries **SHOULD** ship with checksum-pinned artifacts.
@@ -476,31 +786,37 @@ to plain headings when folded into a root file are a known failure mode of forma
 
 ## 6. Architecture (informative)
 
-This section is **guidance, not contract**. It shows one coherent way to assemble the normative core.
+This section explains how the pieces fit together. It is guidance, not an additional contract.
 
 ### 6.1 Reference flow
 
 ```mermaid
 flowchart LR
-    C[canonical markdown — includes + EJS + slots] --> M1[stage 1 · package build]
-    M1 --> P[package content — slots intact]
+    C[Canonical Markdown + metadata] --> M1[Stage 1 · package build]
+    INPUT[Include map + build facts + limits] --> M1
+    M1 --> P[Package content + facts + slot inventory]
     P --> M2[stage 2 · consumer render]
-    X[enriched context — package facts + repo / workspace providers] --> M2
-    H[harness declarations + YAML definitions] --> M2
-    M2 --> R[rendered output for each declared harness]
+    X[Enriched context] --> M2
+    H[Declared harnesses + YAML definitions] --> M2
+    M2 --> R[Instruction files and guides with provenance]
 ```
+
+The package carries shared content and the information needed to complete it. Consumer config
+supplies local values and selects the output targets; it does not change the already built content.
 
 ### 6.2 Patterns
 
-- **Harness-as-data.** Harnesses are YAML; the engine stays harness-agnostic.
-- **Identity over location.** Bind instructions to entities (workspace-project tags), not paths — so
-  bindings survive project moves across folders.
-- **Managed / local separation.** The render writes the shared portion; local additions live beside it
-  and are never overwritten. Nearest-wins precedence.
-- **Engine / envelope boundary.** The engine knows *manifests and markdown*; discovery — finding AI
-  manifests, in the repo and in package trees — is ecosystem knowledge and lives in an
-  **envelope**, never in the engine.
-- **Two-stage knowability.** Structure at build time; context at consumption time.
+- **Describe target layouts as data.** YAML definitions describe paths and metadata. The shared text
+  does not need a separate fork for every AI tool.
+- **Target stable identities.** Where the ecosystem provides project identities or tags, use them
+  instead of directory names so targeting survives a project move.
+- **Separate managed and local text.** Generate the shared portion in managed regions. Keep local
+  additions outside those regions rather than editing generated text.
+- **Put discovery in the envelope.** The envelope understands workspaces, installed dependencies,
+  package roots, and host files. It gives the engine explicit manifests and immutable include inputs.
+  The engine processes those inputs without discovering projects or reading arbitrary files.
+- **Resolve values where they are known.** Assemble shared structure at build time. Fill local slots
+  at consumer render time.
 
 ### 6.3 Ecosystem envelopes and reference implementation
 
@@ -510,11 +826,13 @@ normative core.
 
 ### 6.4 Anti-patterns
 
-- **Visible template delimiters** in canonical content — they leak into raw and rendered views.
-- **Per-harness forks** of the canonical text — drift by construction.
-- **Copy-paste** of the shared layer into each repo — no versioning, no drift detection.
-- **Engine-walks-trees** — in-repo or package; leaks discovery into the engine.
-- **Folding scoped rules into root files** without their condition — silent over-application.
+- Maintaining separate copies of the same guidance for different AI tools.
+- Hard-coding consumer-specific names and contacts into a shared package.
+- Editing generated regions instead of changing their canonical source.
+- Using visible placeholders such as `{{project.name}}` where an invisible HTML-comment slot is
+  intended. Optional build-time EJS is a separate, explicitly visible template family.
+- Making the engine discover workspace projects or read undeclared include inputs.
+- Flattening a scoped rule into always-active text and losing the condition that limited its scope.
 
 ### 6.5 Authoring style (informative)
 
@@ -526,9 +844,8 @@ Normative text in this specification follows controlled-language rules inspired 
 - Write short, imperative sentences. Put one requirement in each sentence.
 - Use MUST, SHOULD, and MAY only in the RFC 2119 sense, and only in normative text.
 - Keep formal statements in §5.0 and explanations in prose.
-- Canonical content is written by people. Directives are part of the surface that authors read and
-  type, so keep them readable in raw source. Put each directive on its own line, and show each one in
-  an example, not only in the grammar.
+- Canonical content is written by people. Show directives in readable examples, not just grammar.
+  Put block includes on their own lines; put inline slots where their values belong in the sentence.
 
 ```markdown
 ## Install
@@ -544,16 +861,18 @@ is not reproduced here.
 
 ### 6.6 Worked example (informative)
 
-One canonical skill, rendered for two harnesses. The harness names and paths are illustrative.
+This expands the deployment instruction from §2 into a reusable skill. Package and engine versions,
+target names, paths, and attribution wording below are illustrative, not an installation recipe.
 
-**Canonical package** (`acme-instructions`, pure markdown):
+**1. Author the shared content.** Package `acme-instructions`, version `1.4.0`, contains two files.
+Neither file has front matter.
 
 `skills/deploy/SKILL.md`
 
 ```markdown
 # Deploy to staging
 
-Run the release script for <!-- slot:project.name -->.
+Before deploying <!-- slot:project.name -->, run its tests.
 
 <!-- include:partials/signoff.md -->
 ```
@@ -564,18 +883,26 @@ Run the release script for <!-- slot:project.name -->.
 Report the result to <!-- slot:project.owner -->.
 ```
 
-**Content** of `acme-instructions`, declared locally in the package (the one place front matter lives). It declares two entries:
+**2. Declare metadata separately.** The manifest declares these content entries:
 
 - The skill `deploy`, at `skills/deploy/SKILL.md`, with front matter `name: deploy`, `description: Deploy the project to staging after tests pass.`, and tags `author: acme-platform` and `origin: first-party`.
 - The partial `signoff`, at `partials/signoff.md`.
 
-Its shape, and the host that carries it, are open (§5.4).
+The serialized shape is still open (§5.4). These descriptions do not define a JSON or YAML schema.
 
-**Config** of `shop` selects the harnesses `skill-dir` and `agents-md`, and supplies `project.name: shop` and `project.owner: payments-team`. It is written in a root host of `shop` and never ships.
+**3. Build the package.** Stage 1 expands the signoff include. The deployment and signoff sentences
+are now one document; both slots remain. The package carries their keys in its inventory, along
+with build facts and limits. No consumer-specific project or owner has been substituted.
 
-**Harnesses.** `skill-dir` writes `.claude/skills/<name>/SKILL.md` with the front matter fields `name` and `description`. `agents-md` writes `AGENTS.md` with no front matter.
+**4. Supply consumer config.** Repository `shop` selects the `skill-dir` and `agents-md` targets and
+supplies `project.name: shop` and `project.owner: payments-team`. This config stays in `shop`; it does
+not ship with the shared package.
 
-**Rendered output**, `skill-dir`, at `.claude/skills/deploy/SKILL.md`:
+For this example, `skill-dir` writes `.claude/skills/<name>/SKILL.md` with `name` and `description`
+front matter. `agents-md` writes `AGENTS.md` without front matter. Both use the same source body.
+
+**5. Render the files.** An illustrative engine version, `mdpress@0.3.0`, produces the skill file at
+`.claude/skills/deploy/SKILL.md`:
 
 ```markdown
 ---
@@ -583,25 +910,33 @@ name: deploy
 description: Deploy the project to staging after tests pass.
 ---
 
+<!-- mdcast:begin package=acme-instructions@1.4.0 engine=mdpress@0.3.0 -->
 # Deploy to staging
 
-Run the release script for shop.
+Before deploying shop, run its tests.
 
 Report the result to payments-team.
+<!-- mdcast:end -->
 ```
 
-**Rendered output**, `agents-md`, at `AGENTS.md`:
+The `AGENTS.md` target contains the same body and attribution, without front matter:
 
 ```markdown
+<!-- mdcast:begin package=acme-instructions@1.4.0 engine=mdpress@0.3.0 -->
 # Deploy to staging
 
-Run the release script for shop.
+Before deploying shop, run its tests.
 
 Report the result to payments-team.
+<!-- mdcast:end -->
 ```
 
-Attribution markers and the traceability README (§5.6) are omitted for brevity. Both outputs must
-carry them.
+Each destination folder also receives a traceability README linking its generated file to the
+canonical repository, version `1.4.0`, and `skills/deploy/SKILL.md`, with the engine version (§5.6).
+
+**6. Update deliberately.** To change the shared wording, edit the canonical source and publish a
+new package version. A consumer adopts that version and re-renders. The resulting diff shows the
+instruction change and its provenance; local text outside the managed region stays local.
 
 ---
 
@@ -620,9 +955,9 @@ mdcast deliberately does **not** standardize:
   checkable. Their wording and layout are free.
 - **Output whitespace beyond the normalization in §5.0.**
 
-These are **free surfaces**: they can improve without a spec change. The normative core is kept
-narrow — a small interoperability floor — so the idea can evolve through versions rather than fossilize
-in implementation detail.
+These are implementation choices, called **free surfaces** in this specification. Implementations
+can differ here while following the same rendering contract. The spec fixes observable behavior,
+not a particular toolchain.
 
 ---
 
@@ -636,63 +971,61 @@ in implementation detail.
   `mdpress`). A reference implementation may lag, lead, or diverge from the spec without invalidating
   either.
 - **Proposals.** Changes to the normative core **SHOULD** go through a public proposal/discussion
-  path, so the concept evolves in the open.
+  path, such as a pull request with rationale, alternatives, and compatibility impact. The
+  [contribution guide](CONTRIBUTING.md) describes that process; separate proposal documents are not
+  required.
 
 ---
 
 ## 9. Conformance summary
 
-An implementation conforms to mdcast **v0.2.0** if it:
+This is a reading checklist for **v0.3.0-draft**, not a second definition of conformance. The rules
+in §5 take precedence. An implementation's claim needs to cover all of the following:
 
 1. Treats canonical content as plain markdown with the two directive families (§5.1), keeping
    directives inside code fences literal.
-2. Renders in two separable stages — structure at build, context at consumption (§5.2).
+2. Renders in two separable stages with explicit include inputs, recorded limits, and a carried
+   slot inventory (§5.1–§5.2).
 3. Is fault-tolerant in the renderer and fail-closed at the gate, with an explain mode (§5.3).
 4. Discovers every host present in the workspace and merges them into a versioned manifest, with catalog tags and resolving pointers, by override layers (§5.4).
 5. Treats harnesses as upfront YAML data, emits only the declared harnesses' output, and preserves
    rule scoping (§5.5).
 6. Emits attribution markers and a per-folder traceability README (§5.6).
 7. Carries a re-render-diff drift check with provenance (§5.7).
-8. Applies the trust model: semi-trusted context sanity-checked, committed output reviewed (§5.8).
+8. Validates used context values, redacts diagnostics, and makes managed output reviewable (§5.8).
 9. Maps published versions to canonical commits, so a version string found anywhere resolves to
    reviewed source (§5.6).
 10. Keeps the manifest extensible and scalable by construction: extension keys live in reverse-domain
     namespaces, unknown core keys fail the gate, and resolution is independent per package (§5.4, I14, I15).
 
-Conformance is checked against the invariants in §5.0 and the worked examples, compared after the
-normalization in §5.0. Two conformant implementations rendering the same canonical content, harness,
-and context **MUST** produce the same output, except in the free surfaces of §7.
+Use the invariants and comparison rules in §5.0. Worked examples explain the model; the static
+fixtures exercise only part of it. Passing those fixtures alone is not a full conformance claim.
+Equivalent conforming inputs and supported optional families yield equivalent output, except for
+the implementation choices in §7. Provisional manifest schemas are not evidence of interoperability.
 
 ## Appendix A: Prior art (informative)
 
-Several projects already treat agent instructions as versioned artifacts. The descriptions below come
-from their public documentation.
+These tools and standards address related parts of instruction distribution. They provide useful
+mechanisms, formats, and implementation experience. This is context for the design, not a feature
+competition or a claim that mdcast replaces them.
 
-- **[APM](https://github.com/microsoft/apm)** (Microsoft's Agent Package Manager) is the closest prior
-  art. `apm.yml` declares agent primitives, and `apm install` writes each one in each target harness's
-  format. `apm.lock.yaml` records the source commit and a SHA-256 hash for each deployed file. APM
-  validates agent frontmatter per target ([apm#581](https://github.com/microsoft/apm/issues/581), closed
-  through #1513). Per-target frontmatter transformation
-  is still a proposal. Git sources pin refs, and registry packages use SemVer. APM publishes its formats
-  as an open specification, OpenAPM v0.1, with conformance tests. mdcast differs in two-stage rendering,
-  plain-markdown canonical content, a dual audience (agents and people), and harnesses as data.
-- **[JFrog Artifactory](https://docs.jfrog.com/artifactory/docs/agent-packages-repositories)** hosts
-  Agent Packages repositories for the APM protocol. Packages are `.zip` archives laid out as
-  `<owner>/<name>/<name>-<version>.zip`, and registry dependencies require a SemVer version. The
-  documentation covers storage, publishing, and installation. It does not cover authoring or rendering.
-- **[Agent Plugins](https://agent-plugins.org/)** is a vendor-neutral packaging standard, version 1.0.0.
-  A plugin is a directory with `plugin.json`, `skills/`, and `mcp.json`. Its initial technical steering
-  committee includes Amazon, Cursor, Microsoft, OpenAI, and Vercel. Client-specific features go in
-  reverse-domain extension namespaces. A harness can emit this layout, so Agent Plugins is a harness
-  target, not a competing format.
-- **[Agent Skills](https://agentskills.io/)** is the open format for `SKILL.md`. Its front matter requires
-  `name` and `description`, and a skill directory may contain `scripts/`, `references/`, and `assets/`.
-  A canonical skill in mdcast is pure markdown. The harness adds the required front matter at render
-  time, from the manifest entry (§5.4).
+Some also publish specifications. mdcast's value does not depend on being the only specification,
+or on every individual mechanism being new. Its purpose is to convey a coherent architecture and
+the reasoning behind it, independently of a required implementation.
+The references below do not imply that any listed tool conforms to mdcast.
 
-The common floor is that instructions and skills are software: version them, render them, and detect
-drift. The projects above cover parts of that floor. mdcast's contribution is the rendering contract
-between one canonical source and many harnesses.
+| Project or standard | Role | Relationship to mdcast |
+|---|---|---|
+| [APM](https://github.com/microsoft/apm), Microsoft's Agent Package Manager | Own manifest, dependency resolution, lockfile, target compilation, and deployment records; also publishes [OpenAPM](https://microsoft.github.io/apm/specs/openapm-v01/) | A broader package-management and deployment boundary. mdcast's reuse-first design leaves package resolution to existing ecosystem tooling and specifies the rendering behavior above it. |
+| [Rulesync](https://github.com/dyoshikawa/rulesync) | Generates tool-specific files from unified sources; [declarative sources](https://rulesync.dyoshikawa.com/guide/declarative-sources) support pinned dependencies and experimental npm distribution | An existing combination of shared sources and native-registry delivery, not a mechanism mdcast claims to have invented. |
+| [Ruler](https://github.com/intellectronica/ruler) | Centralizes Markdown rules and distributes them to supported coding tools | A related implementation of single-source guidance. mdcast makes its own boundaries and reasons explicit rather than asking readers to adopt a particular CLI. |
+| [JFrog Artifactory Agent Packages](https://docs.jfrog.com/artifactory/docs/agent-packages-repositories) | Hosts and distributes agent packages | A delivery mechanism, not a definition of how shared source becomes consumer-specific Markdown. |
+| [Agent Plugins](https://agent-plugins.org/) | Defines a vendor-neutral plugin package layout and extension namespaces | A possible output format for a target definition, rather than an alternative to the rendering model. |
+| [Agent Skills](https://agentskills.io/) | Defines skill directories and `SKILL.md` metadata | A target format. mdcast keeps the body canonical and adds the required front matter from manifest metadata. |
+
+A package manager answers **which version is installed**. A tool's format answers **which files it
+reads**. mdcast defines **how shared source and local context produce those files, and how the files
+identify their source**.
 
 ## References
 
@@ -700,17 +1033,20 @@ between one canonical source and many harnesses.
 
 - [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119): key words for requirement levels.
 - [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174): clarifies RFC 2119 on capitalization.
+- [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/): fenced-code-block parsing.
+- [EJS documentation](https://ejs.co/#docs): semantics of the three EJS tag forms defined in §5.1.
+- [Unicode 16.0 derived core properties](https://www.unicode.org/Public/16.0.0/ucd/DerivedCoreProperties.txt):
+  the fixed `Default_Ignorable_Code_Point` property used by §5.8.
 
 **Informative**
 
-- [EJS](https://ejs.co/): embedded JavaScript templates, the optional EJS directive family (§5.1).
-- [CommonMark](https://spec.commonmark.org/): the markdown dialect whose raw HTML handling makes the
-  HTML-comment directives transparent (§5.1).
 - [ASD-STE100](https://www.asd-ste100.org/): Simplified Technical English, the basis of the authoring
   style (§6.5).
 - [metaharness.tools](https://metaharness.tools/): the orchestration sense of *meta-harness* used for
   the catalog meta-harness class (§4, §5.5).
-- [APM](https://github.com/microsoft/apm): the closest prior art (Appendix A).
+- [APM](https://github.com/microsoft/apm): related package-management work (Appendix A).
+- [Rulesync](https://github.com/dyoshikawa/rulesync): unified source generation and distribution (Appendix A).
+- [Ruler](https://github.com/intellectronica/ruler): centralized instruction distribution (Appendix A).
 - [JFrog Artifactory Agent Packages](https://docs.jfrog.com/artifactory/docs/agent-packages-repositories): registry support for the APM protocol (Appendix A).
 - [Agent Plugins](https://agent-plugins.org/): packaging standard for skills and MCP servers (Appendix A).
 - [Agent Skills specification](https://agentskills.io/specification): the `SKILL.md` format and
@@ -725,8 +1061,7 @@ mdcast and any conformant implementation in-house or commercially; no lock-in, n
 
 ---
 
-*mdcast is a concept and specification. Build it, fork it, render your instructions with it — the
-source of truth is the markdown you write once.*
+*Maintain the shared guidance once. Choose versions deliberately. Make every rendered file traceable.*
 
 Copyright 2026 Alexander Mazuruk. Licensed under the Apache License, Version 2.0 —
 see [LICENSE](LICENSE).

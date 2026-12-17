@@ -1,57 +1,73 @@
 # mdcast reference implementation (informative)
 
-> This document is informative. It describes one reference implementation and its ecosystem envelopes.
-> The normative core is in README.md §5 and §5.0. Nothing here is required for conformance.
+> Informative: these are integration examples, not additional conformance requirements.
+> The normative rules are in README §5, with §5.0 taking precedence.
+
+These are architectural notes, not an installation guide. This repository does not ship the
+`mdpress` binary or the illustrative `@acme/*` packages. See the
+[implementation guide](implementation-guide.md) to build an implementation of v0.3.0-draft.
 
 ## Ecosystem envelopes (example)
 
-Manifest enumeration is an **ecosystem concern** — a single concern, owned by the envelope. A
-per-ecosystem *envelope* enumerates projects — in the repo and in package trees — and hands the
-discovered manifest set to the engine, which never walks package trees itself:
+The engine knows how to process Markdown and manifests. The envelope knows **where the inputs
+come from** and **how the resulting package is delivered**. This separation keeps workspace-specific
+knowledge out of the rendering rules.
 
-- **NX**: walk `node_modules` **and** workspace projects, adapting to the workspace tool in use
-  (project-graph for NX-style tools, inference for Turborepo-style, globs for plain workspaces). New workspace tools are pluggable adapters, never engine changes.
-- **Rust**: use cargo's workspace/metadata machinery, cargo workspaces included.
+- **Node:** discover workspace projects and installed dependencies using the workspace tool's
+  metadata. An Nx adapter can use the project graph; a plain workspace adapter can use declared
+  workspace paths. These are envelope choices, not engine features.
+- **Rust:** use Cargo metadata to identify workspace members and dependency packages.
+
+In either ecosystem, the envelope discovers every applicable manifest host, constructs a contained,
+immutable include map, and passes the engine explicit inputs. It does not grant the engine arbitrary
+filesystem access. Build facts and expansion limits are inputs too (§5.1).
 
 ```mermaid
 flowchart LR
     subgraph ENV["envelope · ecosystem-specific"]
-        WALK["enumerate projects — repo · node_modules · cargo · workspace tool"] --> SET["discovered manifest set"]
+        WALK["Workspace and package metadata"] --> SET["Discovered manifest hosts"]
+        INPUTS["Contained include map + build facts + limits"]
     end
-    SET --> ENG["engine · ecosystem-agnostic — manifests + markdown only"]
+    SET --> ENG["Engine · explicit inputs, no discovery"]
+    INPUTS --> ENG
 ```
 
-The manifest is the only touchpoint: the envelope enumerates projects and discovers manifests;
-there is no engine-side discovery.
+The engine receives the discovered manifest values and rendering inputs. It does not need to know
+whether a project came from Nx, Cargo, or another workspace tool.
 
 ## A reference implementation
 
-The mdcast concept was extracted from a working lab system. That system — a canonical instructions
-repo, a Rust CLI renderer (`mdpress`), an NX plugin for monorepo consumption, and distribution through
-a self-hosted package registry — is **one possible reference implementation**, not part of the spec.
-The spec mandates no language, no tool, no registry, and no repo layout.
+mdcast was extracted from a lab system with a canonical instruction repository, a Rust renderer
+named `mdpress`, an Nx integration, and a self-hosted package registry. That system demonstrates one
+way to assemble the architecture. Its language, registry, workspace tool, and directory layout are
+not required by the specification.
 
 ## Reference implementation examples (NX and Rust)
 
-> The key names in these examples are illustrative. The manifest's shape and its hosts are open (README §5.4, §5.5).
+> Key names are illustrative, not a provisional schema that other implementations must adopt.
+> The shared manifest schema remains open (README §5.4).
 
-The normative core is implementation-agnostic; the **ecosystem-specific plumbing** — envelope
-discovery, render invocation, distribution — looks like this in two ecosystems.
-**These are examples, not requirements.** Any stack honoring §5 may differ.
+The same rendering rules can sit behind different ecosystem integrations. The following examples
+show discovery, invocation, and distribution in Nx and Cargo; they do not prescribe a toolchain.
 
-Common to both: the **output** is governed by the harness definition (§5.5), not the ecosystem —
-same attribution markers (§5.6), same traceability README, same harness layout. Only the plumbing
-differs, and the engine (`mdpress`) is the same binary in both. Both envelopes auto-detect their
-mode — **consumer** (render from the installed package's shipped content) vs **dogfood** (build the
-package from source with the bundled engine, then render) — and carry the drift gate as `sync
---check`: re-render, diff against committed output, never write. `--explain` reports unresolved
-directives with stage and context attribution.
+For the same target definition, content, and context, changing ecosystems does not change the
+intended output layout. Attribution and traceability follow the same rules in both integrations.
+This reference reuses the same `mdpress` binary behind both envelopes.
+
+Each envelope distinguishes two workflows:
+
+- **Consume a package:** render its already built content using local config.
+- **Build from source:** assemble the shared content first, then render it for local use.
+
+In this reference, `sync --check` re-renders and compares without writing, while `--explain` reports
+failed resolution with stage, context-key provenance, and redacted values. The command spellings
+are reference choices; the rendering and diagnostic behavior comes from §5.
 
 #### NX — NX.dev monorepo
 
-The reference NX implementation is an **[NX.dev](https://nx.dev/)** monorepo. NX supplies natively what mdcast needs:
-a **project graph** (discovery), **project tags** (identity-based targeting), and **release groups**
-(lockstep versioning).
+The **[Nx](https://nx.dev/)** example uses a project graph for discovery, project tags for targeting,
+and release groups for lockstep versioning. Other Node workspace integrations can supply equivalent
+inputs without using Nx.
 
 | Concern | Example |
 |---|---|
@@ -87,8 +103,16 @@ Project tags drive targeting — instructions scoped to `scope:infra` reach only
 
 Package content sits in package hosts, and root content sits in root hosts. An envelope packages content by reference to the root manifest (§5.4).
 
-Within one layer, the NX envelope orders hosts as Nx does: the `project.json` file overrides the `nx` field of `package.json`, and both override inferred configuration. Nx's own merge is last-writer-wins by plugin order (`packages/nx/src/project-graph/plugins/get-plugins.ts`, `packages/nx/src/project-graph/utils/project-configuration-utils.ts`). mdcast keeps that order, and fails closed only where no order is declared. Root hosts (the standalone mdcast file, the mdcast plugin `options` in `nx.json`, and the root `package.json` mdcast field) form one layer with no declared order. Their lists union, and a conflicting scalar key among them fails closed. Config is written only in root hosts, and package hosts carry content only. Map-valued keys such as context merge key by key.
-The envelope discovers every host and merges them. The engine never walks the tree (§6.3).
+This reference declares the following host order:
+
+- Inferred package configuration is a less-local layer than explicit package hosts.
+- Within explicit package hosts, `project.json` takes precedence over the `nx` field in `package.json`.
+- Root hosts form one layer with no declared order. Conflicting scalar values fail; equal values
+  agree, lists union, and maps merge key by key.
+
+Root hosts carry config and/or content; package hosts carry content only. Discovery happens in the
+envelope, and the engine applies the declared merge rules. Verify the workspace tool's current
+configuration behavior when building an adapter rather than assuming this example is its API.
 
 #### Rust — cargo / workspaces
 
@@ -104,7 +128,10 @@ The envelope discovers every host and merges them. The engine never walks the tr
 
 No Cargo host layout is shown until the Rust hosts are chosen.
 
-The **manifest schema version** lives in the manifest (its shape is open; README §5.4). The **content-package version** is carried separately by the distribution
-(lockstep across ecosystems, per §8). The engine reads the manifest and the markdown; the envelope —
-not the engine — did the walking to find them (§6.3).
+The **manifest schema version** and **content-package version** answer different questions. The
+first identifies the metadata shape an engine understands; the second identifies the content a
+consumer installed. Lockstep content versions across ecosystems are a choice of this reference,
+not a requirement of §8.
 
+Git-only distribution can replace the registry in either example. It does not change the engine's
+language, the rendering stages, or the manifest interoperability limits of the current draft.

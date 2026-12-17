@@ -1,0 +1,6 @@
+{
+  "description": "Every occurrence of a defined slot resolves, including adjacent occurrences",
+  "stage": "S2",
+  "invariants": ["I1", "I6"],
+  "gate": "pass"
+}

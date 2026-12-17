@@ -1,0 +1,6 @@
+{
+  "description": "Slots inside tilde fences stay literal and stay out of the inventory",
+  "stage": "S2",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

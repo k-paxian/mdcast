@@ -10,6 +10,9 @@ This repository is the mdcast specification. Agents implementing the spec must r
 
 ## Rules
 
+- Keep this repository specification-only: documentation and static fixtures, including illustrative
+  code samples. Do not add implementation code, test runners, CI, or repository-check tooling.
+- No repository checks are required here. Implementation verification belongs in implementation repos.
 - Ask the user the questions in the guide's §2, in order, one per call. Do not ask about config format, engine language, or EJS. Those follow from the ecosystem answer.
 - Record every user answer and every default you apply in `docs/decisions.md` in the implementation repo.
 - Do not invent harness file formats. Check each tool's current documentation.

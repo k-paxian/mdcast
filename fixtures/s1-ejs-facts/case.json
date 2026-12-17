@@ -1,0 +1,7 @@
+{
+  "description": "S1 evaluates an EJS expression with the supplied build facts in scope",
+  "stage": "S1",
+  "invariants": ["I1", "I2", "I7"],
+  "gate": "pass",
+  "requires": ["ejs"]
+}

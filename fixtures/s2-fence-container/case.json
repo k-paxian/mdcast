@@ -1,0 +1,6 @@
+{
+  "description": "Slots in a fenced block quote are literal, not inventory requirements",
+  "stage": "S2",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

@@ -1,0 +1,6 @@
+{
+  "description": "A standalone slot survives S1 and does not make Gate1 fail",
+  "stage": "S1",
+  "invariants": ["I5", "I7"],
+  "gate": "pass"
+}

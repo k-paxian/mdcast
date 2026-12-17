@@ -1,0 +1,6 @@
+{
+  "description": "A shorter fence does not close a longer fenced block",
+  "stage": "S1",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

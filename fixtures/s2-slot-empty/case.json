@@ -1,0 +1,6 @@
+{
+  "description": "A defined empty string resolves a slot; it is not a missing key",
+  "stage": "S2",
+  "invariants": ["I1", "I6", "I7"],
+  "gate": "pass"
+}

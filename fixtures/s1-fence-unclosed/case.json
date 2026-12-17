@@ -1,0 +1,6 @@
+{
+  "description": "An unclosed fence protects directives through the end of the document",
+  "stage": "S1",
+  "invariants": ["I3", "I7"],
+  "gate": "pass"
+}

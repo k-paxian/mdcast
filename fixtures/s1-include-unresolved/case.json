@@ -1,0 +1,6 @@
+{
+  "description": "A missing include stays verbatim and makes Gate1 fail",
+  "stage": "S1",
+  "invariants": ["I4", "I7"],
+  "gate": "fail"
+}
